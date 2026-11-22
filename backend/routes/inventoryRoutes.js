@@ -5,7 +5,7 @@ const path    = require('path');
 const {
     getProducts, getProduct, createProduct, updateProduct, deleteProduct,
     addItem, updateItem, deleteItem, removeItem,
-    getAlertSummary, importCSV, getImportTemplate, getBarcode,
+    getAlertSummary, importCSV, getImportTemplate, getBarcode, scanLookup,
     listCategories, addCategory, renameCategory, deleteCategories
 } = require('../controllers/inventoryController');
 const { exportInventory } = require('../controllers/exportController');
@@ -43,6 +43,8 @@ router.delete('/items/:itemId', verifyToken, requireRole('admin'), deleteItem);
 // "Remove" on an expired / empty Item No.: nothing is erased, it is flagged as removed
 router.post('/items/:itemId/remove', verifyToken, requireRole('admin'), removeItem);
 
+// A scanned barcode: which product it is (registered before '/:id')
+router.get('/scan/:code',     verifyToken, requireRole('admin'), scanLookup);
 router.get('/:id/barcode',    verifyToken, requireRole('admin'), getBarcode);
 router.get('/import/template', verifyToken, requireRole('admin'), getImportTemplate);
 router.get('/:id',            verifyToken, getProduct);

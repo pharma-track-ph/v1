@@ -44,6 +44,8 @@
 .receipt .rc-row span:last-child { white-space: nowrap; }
 
 .receipt .rc-item { margin-bottom: 5px; }
+/* The block under the product list: monospaced so the 37-character columns line up */
+.receipt .rc-mono { margin: 0; padding: 0; font: inherit; white-space: pre; overflow: visible; background: none; border: 0; }
 
 .receipt .rc-item-name {
     font-weight: 700;
@@ -68,8 +70,12 @@
 #receipt-print-area { display: none; }
 
 @media print {
-    /* 2mm margins; the paper SIZE comes from the printer */
-    @page { margin: 2mm; }
+    /* PAPER: 58 mm, printer RP21UB-Y. Its own text is 12 dots wide, so its 48 mm line holds 32 characters (its self-test prints
+       exactly 32 per line). The PRINTED receipt (receipt.js, PRINT_WIDTH) is therefore laid out at 32 characters, in a sturdier
+       font and a bigger size than before. Lucida Console and Courier New are both about 0.6 em per character, so 32 characters
+       at 9px = 45.9 mm: inside the 46 mm box and the 48 mm print head. No page margin: the printer's own edge is the margin.
+       The paper SIZE itself comes from the printer: pick the 58 mm paper in the print window if it offers a choice. */
+    @page { margin: 0; }
 
     /* Hide everything on the page except the receipt. */
     body.printing-receipt > *:not(#receipt-print-area) {
@@ -89,13 +95,35 @@
     }
 
     #receipt-print-area .receipt {
-        width:         72mm;
-        max-width:     72mm;
+        width:         46mm;
+        max-width:     46mm;
         margin:        0 auto;   /* centered on the page */
-        padding:       0;
+        padding:       1mm 0 2mm;
         border:        none;
         border-radius: 0;
-        font-size:     11px;
+        font-family:   'Lucida Console', 'Courier New', monospace;   /* thicker strokes than Courier New, so it prints darker */
+        font-size:     9px;
+        line-height:   1.3;
+    }
+
+    /* Tighter spacing so a receipt does not get long on narrow paper */
+    #receipt-print-area .rc-row { gap: 3px; }
+    #receipt-print-area .rc-sep { margin: 4px 0; }
+    #receipt-print-area .rc-logo { width: 34px; height: 34px; }
+
+    /* No small print: every line is the same size, so nothing is hard to read */
+    #receipt-print-area .rc-tag,
+    #receipt-print-area .rc-thanks { font-size: 1em; }
+
+    /* TEAR-OFF MARGIN. The tear bar sits a little past the print head, and many thermal printers skip blank paper at the very
+       end of a job, so plain empty space at the bottom does not always push the last line out. So the receipt ends with 14 mm
+       of space and then a dotted line: the printer has to feed through the space to print the line, which carries
+       "...medication advice." clear of the tear bar. Tear off below the dotted line. */
+    #receipt-print-area .receipt::after {
+        content:    '';
+        display:    block;
+        margin-top: 14mm;
+        border-top: 1px dotted #000;
     }
 
     /* Thermal printers are black and white */

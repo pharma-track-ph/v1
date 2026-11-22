@@ -62,7 +62,6 @@
         <main class="page-content">
             <div class="inv-toolbar">
                 <div class="search-wrap">
-                    <span class="search-icon">🔍</span>
                     <input type="text" id="inv-search" class="form-control"
                            placeholder="Search by name, batch, barcode…">
                 </div>
@@ -81,25 +80,21 @@
                 <span class="text-muted" style="font-size:0.83rem">
                     <strong id="inv-total-count">—</strong> products
                 </span>
-            </div>
-
-            <div class="page-header" style="justify-content:flex-end;margin-bottom:12px">
-                <div class="d-flex gap-8" style="align-items:center">
-                    <button class="btn btn-outline" id="btn-import-csv">Import CSV/Excel</button>
-                    <button class="btn btn-outline" id="btn-download-template">Download Template</button>
-                    <button class="btn btn-outline" id="btn-manage-categories">Manage Categories</button>
-                    <div class="export-dropdown" id="export-dropdown">
-                        <button class="btn btn-outline" id="btn-export-toggle">Export ▾</button>
-                        <div class="export-menu hidden" id="export-menu">
-                            <button class="export-menu-item" data-format="excel">Excel (.xlsx)</button>
-                            <button class="export-menu-item" data-format="pdf">PDF</button>
-                            <button class="export-menu-item" data-format="word">Word (.docx)</button>
-                        </div>
+                <button class="btn btn-outline" id="btn-import-csv">Import CSV/Excel</button>
+                <button class="btn btn-outline" id="btn-download-template">Download Template</button>
+                <button class="btn btn-outline" id="btn-manage-categories">Manage Categories</button>
+                <div class="export-dropdown" id="export-dropdown">
+                    <button class="btn btn-outline" id="btn-export-toggle">Export ▾</button>
+                    <div class="export-menu hidden" id="export-menu">
+                        <button class="export-menu-item" data-format="excel">Excel (.xlsx)</button>
+                        <button class="export-menu-item" data-format="pdf">PDF</button>
+                        <button class="export-menu-item" data-format="word">Word (.docx)</button>
                     </div>
-                    <button class="btn btn-primary" id="btn-add-product">＋ Add Product</button>
-                    <input type="file" id="csv-import-input" accept=".csv,.xlsx,.xls" style="display:none">
                 </div>
+                <button class="btn btn-primary" id="btn-add-product">＋ Add Product</button>
+                <input type="file" id="csv-import-input" accept=".csv,.xlsx,.xls" style="display:none">
             </div>
+            <div class="inv-limit-note" id="inv-limit-note" hidden>Showing the first 100. Type more to narrow it down.</div>
 
             <div class="card confined-card-wrapper" style="padding:0">
                 <div class="table-container confined-scroll-area">
@@ -185,12 +180,12 @@
                     <div class="form-group">
                         <label class="form-label">Selling Price (₱) *</label>
                         <input type="number" id="field-price" name="price"
-                               class="form-control" required step="0.01" min="0" placeholder="0.00">
+                               class="form-control" required step="any" min="0" placeholder="0.00">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Cost (₱) *</label>
                         <input type="number" id="field-cost" name="cost"
-                               class="form-control" required step="0.01" min="0" placeholder="0.00">
+                               class="form-control" required step="any" min="0" placeholder="0.00">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Low Stock Threshold</label>
@@ -260,6 +255,13 @@
                               class="form-control" rows="2" placeholder="Optional notes…"></textarea>
                 </div>
 
+                <div class="form-group">
+                    <label class="form-label">Barcode</label>
+                    <input type="text" id="field-barcode" name="barcode" class="form-control" maxlength="80" autocomplete="off"
+                           placeholder="Scan or type the barcode (leave blank to make one)">
+                    <small class="text-muted">To replace a made-up barcode with the one printed on the box, click here and scan it.</small>
+                </div>
+
                 <!-- EDIT mode only: barcode preview -->
                 <div class="hidden form-group" id="field-barcode-preview">
                     <label class="form-label">Product Barcode</label>
@@ -281,6 +283,8 @@
 <script src="../vendor/JsBarcode.all.min.js"></script>
 <script src="../js/passwordToggle.js"></script>
 <script src="../js/main.js"></script>
+<script src="../js/tableLayout.js"></script>
+<script src="../js/scanner.js"></script>
 <script src="../js/offlineSync.js"></script>
 <script src="../js/inventory.js"></script>
 </body>

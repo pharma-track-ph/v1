@@ -658,10 +658,15 @@ const OfflineAPI = {
         return queue.length;
     },
 
-    async get(endpoint) {
+    async get(endpoint, options = {}) {
         if (offlineSync.isOnline) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
+            // A search box may cancel its own request ({ signal }): that is on purpose, so no warning and no cache fallback
+            if (options.signal) {
+                if (options.signal.aborted) controller.abort();
+                else options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+            }
 
             try {
                 const response = await fetch(getRequestUrl(endpoint), {
@@ -695,6 +700,7 @@ const OfflineAPI = {
 
                 return data;
             } catch (error) {
+                if (options.signal?.aborted) return { success: false, aborted: true };   // cancelled on purpose
                 console.warn('Request failed, falling back to cache:', error.message);
                 this.showFallbackWarning(
                     error.name === 'AbortError'

@@ -9,20 +9,12 @@
 
 .users-toolbar .search-wrap {
     position: relative;
-    flex: 1;
-    min-width: 200px;
+    flex: 1 1 140px;      /* the ONLY item that gives way when the row is tight */
+    min-width: 120px;
 }
 
-.users-toolbar .search-wrap input { padding-left: 36px; }
-
-.users-toolbar .search-wrap .search-icon {
-    position: absolute;
-    left: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--secondary);
-    pointer-events: none;
-}
+/* Everything else in the row keeps its own width */
+.users-toolbar > :not(.search-wrap) { flex-shrink: 0; }
 
 /* Role badge colours */
 .role-badge {
@@ -130,9 +122,15 @@
     .users-toolbar {
         display:        flex;
         flex-direction: row;
-        flex-wrap:      nowrap;
+        flex-wrap:      wrap;
         align-items:    stretch;
         gap:            6px;
+    }
+
+    /* The Add User button gets its own full-width line under the search and the two filters */
+    .users-toolbar #btn-add-user {
+        flex:            1 1 100%;
+        justify-content: center;
     }
 
     .users-toolbar .search-wrap {

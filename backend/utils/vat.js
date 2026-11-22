@@ -1,100 +1,43 @@
-// VAT / Senior-PWD math - ONE place for the sale arithmetic, used by POS checkout
+// VAT / Senior-PWD math for the server. The arithmetic itself lives in ONE shared module (frontend/js/money.js),
+// which the browser uses too, so a receipt shown on screen always equals the one stored by the server.
+// This file keeps the names the controllers already use and returns the receipt-level values.
+const Money = require('./money');
 
-const VAT_PERCENT = 12;
+const VAT_PERCENT  = 12;
+const toCents      = Money.toCents;
+const centsToPesos = Money.fromCents;
 
-function toCents(value) {
-    return Math.round(Number(value) * 100);
-}
-
-function centsToPesos(cents) {
-    return Math.round(cents) / 100;
-}
-
-function computeLine(grossCents, { taxExempt = false, seniorPwd = false } = {}) {
-    const gross = Math.round(grossCents);
-
-    // VATable, no discount: split the price into net + VAT
-    if (!taxExempt && !seniorPwd) {
-        const net = Math.round(gross * 100 / 112);
-        return {
-            grossCents: gross, payCents: gross, discountCents: 0,
-            vatCents: gross - net, vatableNetCents: net, exemptCents: 0,
-            vatExemptionDiscountCents: 0, seniorDiscountCents: 0
-        };
-    }
-
-    // VATable brand + Senior/PWD: remove VAT first, then 20% off
-    if (!taxExempt && seniorPwd) {
-        const pay            = Math.round(gross * 5 / 7);          // gross / 1.12 * 0.8
-        const discount       = gross - pay;
-        const vatRemoved     = gross - Math.round(gross * 100 / 112);
-        return {
-            grossCents: gross, payCents: pay, discountCents: discount,
-            vatCents: 0, vatableNetCents: 0, exemptCents: pay,
-            vatExemptionDiscountCents: vatRemoved,
-            seniorDiscountCents: discount - vatRemoved
-        };
-    }
-
-    // Tax-exempt brand, no discount
-    if (taxExempt && !seniorPwd) {
-        return {
-            grossCents: gross, payCents: gross, discountCents: 0,
-            vatCents: 0, vatableNetCents: 0, exemptCents: gross,
-            vatExemptionDiscountCents: 0, seniorDiscountCents: 0
-        };
-    }
-
-    // Tax-exempt brand + Senior/PWD: only the 20% applies
-    const pay      = Math.round(gross * 4 / 5);
-    const discount = gross - pay;
-    return {
-        grossCents: gross, payCents: pay, discountCents: discount,
-        vatCents: 0, vatableNetCents: 0, exemptCents: pay,
-        vatExemptionDiscountCents: 0, seniorDiscountCents: discount
-    };
-}
-
-/** Splits `totalCents` across rows in proportion to `weights`, using whole centavos */
-function allocate(totalCents, weights) {
-    if (!weights.length) return [];
-    const weightSum = weights.reduce((a, b) => a + b, 0);
-    if (weightSum <= 0 || totalCents === 0) return weights.map(() => 0);
-
-    let remaining = totalCents;
-    return weights.map((w, i) => {
-        if (i === weights.length - 1) return remaining;
-        const share = Math.round(totalCents * w / weightSum);
-        remaining -= share;
-        return share;
-    });
-}
-
-/** One entry per CART LINE (a product family). */
+/** One entry per CART LINE (a product family): { rowGrossCents: [...], taxExempt, seniorPwd } */
 function computeOrder(lines) {
-    const totals = {
-        grossCents: 0, discountCents: 0, totalCents: 0,
-        vatCents: 0, vatableSalesCents: 0, vatExemptSalesCents: 0,
-        vatExemptionDiscountCents: 0, seniorDiscountCents: 0
+    // The receipt is computed ONCE, from the whole cart (whole-total rounding)
+    const items = lines.map(line => ({
+        grossCents: line.rowGrossCents.reduce((a, b) => a + b, 0),
+        taxExempt:  !!line.taxExempt,
+        scpwd:      !!line.seniorPwd
+    }));
+    const receipt = Money.computeReceipt(items);
+
+    // A line's share of the deduction is for display and the item records only; it never feeds a total
+    const lineShares = Money.itemDeductions(items, receipt);
+    const lineResults = lines.map((line, i) => ({
+        grossCents:      items[i].grossCents,
+        rowDiscountCents: Money.allocate(lineShares[i], line.rowGrossCents)
+    }));
+
+    return {
+        receipt,
+        totals: {
+            grossCents:                receipt.subtotal,
+            discountCents:             receipt.totalDeduction,      // VAT exempted + SC/PWD discount
+            totalCents:                receipt.totalDue,
+            vatCents:                  receipt.vat,
+            vatableSalesCents:         receipt.vatableSales,
+            vatExemptSalesCents:       receipt.vatExemptSales,
+            vatExemptionDiscountCents: receipt.vatExempted,
+            seniorDiscountCents:       receipt.discount
+        },
+        lines: lineResults
     };
-
-    const lineResults = lines.map(line => {
-        const lineGross = line.rowGrossCents.reduce((a, b) => a + b, 0);
-        const r = computeLine(lineGross, line);
-
-        totals.grossCents                 += r.grossCents;
-        totals.discountCents              += r.discountCents;
-        totals.vatCents                   += r.vatCents;
-        totals.vatableSalesCents          += r.vatableNetCents;
-        totals.vatExemptSalesCents        += r.exemptCents;
-        totals.vatExemptionDiscountCents  += r.vatExemptionDiscountCents;
-        totals.seniorDiscountCents        += r.seniorDiscountCents;
-
-        return { ...r, rowDiscountCents: allocate(r.discountCents, line.rowGrossCents) };
-    });
-
-    totals.totalCents = totals.grossCents - totals.discountCents;
-    return { totals, lines: lineResults };
 }
 
-module.exports = { VAT_PERCENT, toCents, centsToPesos, computeLine, computeOrder, allocate };
+module.exports = { VAT_PERCENT, toCents, centsToPesos, computeOrder };

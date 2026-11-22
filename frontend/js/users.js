@@ -9,6 +9,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let allUsers  = [];
     let usersSort  = null; // set once the table's sortable headers are wired up
     let usersPaginate = null; // set once, alongside usersSort (see loadUsers)
+
+    // Column widths (shared rule, tableLayout.js): measured from ALL users, so Prev/Next, sorting and filters never move a column
+    let usersLayout = null, shownUsers = [];
     let editingId = null;
     let pwTargetId = null;
 
@@ -66,6 +69,13 @@ document.addEventListener('DOMContentLoaded', () => {
         allUsers = data.data;
         renderStats();
 
+        if (!usersLayout && typeof TableLayout !== 'undefined') {
+            usersLayout = TableLayout.attach(document.getElementById('users-table'), {
+                rowsHtml: () => TableLayout.captureRows(tbody, renderTable, allUsers, shownUsers)
+            });
+        }
+        usersLayout?.refresh();
+
         // Sorting operates on allUsers ITSELF (not the filtered view rendered below)
         if (!usersSort) {
             usersSort = TableSort.attach(document.querySelector('#users-table thead'), {
@@ -103,10 +113,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Render table
     function renderTable(users) {
+        shownUsers = users;
         if (!tbody) return;
 
         if (!users.length) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted" style="padding:40px">No users found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted" style="padding:40px">No users found.</td></tr>`;
             return;
         }
 
@@ -136,6 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="fw-600">${escHtml(u.name)}${isSelf ? '<span class="self-badge">You</span>' : ''}</div>
                 </td>
                 <td class="col-text${tint('email')}" style="color:var(--secondary);font-size:0.85rem">${escHtml(u.email)}</td>
+                <td class="col-text${tint('id_number')}" style="font-family:'Courier New',monospace;letter-spacing:1px;font-size:0.85rem">${escHtml(u.id_number || '—')}</td>
                 <td class="col-text${tint('role')}"><span class="role-badge ${roleClass}">${roleName}</span></td>
                 <td class="col-text${tint('is_active')}" style="font-size:0.83rem">${activeLabel}</td>
                 <td class="col-text${tint('created_at')}" style="font-size:0.83rem;color:var(--secondary)">${Fmt.date(u.created_at)}</td>
@@ -145,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${canEdit ? `
                             <button class="btn btn-light btn-sm btn-pw" data-id="${u.id}" data-name="${escHtml(u.name)}" title="Change Password">Password</button>
                         ` : ''}
+                        ${isSuperAdmin ? `<button class="btn btn-light btn-sm btn-newid" data-id="${u.id}" data-name="${escHtml(u.name)}" title="Give this account a new ID Number">New ID</button>` : ''}
                         ${(isOtherOwner && !canReactivateAdmin) ? `<span class="text-muted" style="font-size:0.78rem" title="Owner accounts can only be managed by the account holder.">Protected</span>` : ''}
                         ${!canEdit && !isOtherOwner ? `<span class="text-muted" style="font-size:0.78rem">—</span>` : ''}
                     </div>
@@ -159,6 +172,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.querySelectorAll('.btn-pw').forEach(btn =>
             btn.addEventListener('click', () => openPwModal(parseInt(btn.dataset.id), btn.dataset.name)));
+
+        // New ID Number (Owner only): the old number stops working at once
+        tbody.querySelectorAll('.btn-newid').forEach(btn =>
+            btn.addEventListener('click', async () => {
+                const ok = await ConfirmDialog.show({
+                    title:       'New ID Number',
+                    message:     `Give ${btn.dataset.name} a new ID Number? The old number stops working at once, and any approval typed with it will be refused.`,
+                    confirmText: 'Create New ID',
+                    danger:      true
+                });
+                if (!ok) return;
+                const result = await API.post(`/auth/users/${parseInt(btn.dataset.id)}/regenerate-id`, {});
+                if (result?.success) { Toast.show(result.message || 'New ID Number created.', 'success'); loadUsers(); }
+                else Toast.show(result?.message || 'Could not create a new ID Number.', 'error');
+            }));
 
 
         // Touch-device equivalent of the buttons above

@@ -62,42 +62,54 @@ const wrongCodeMessage = (pending, remaining) => remaining > 0
 /** POST /api/auth/login - Authenticates user and returns a JWT. */
 const login = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        // The first box takes an email address OR the person's 6-digit ID Number
+        const { email, password, accepted_terms } = req.body;
 
-        if (!email || !password) {
-            return res.status(400).json({ success: false, message: 'Email and password are required.' });
+        // The Terms and Conditions must be accepted at every sign-in (the login page sends accepted_terms: true).
+        // Checked here too, so the rule holds even if someone skips the page.
+        if (accepted_terms !== true) {
+            return res.status(400).json({ success: false, message: 'You must accept the Terms and Conditions to sign in.' });
         }
 
-        const emailKey = String(email).toLowerCase().trim();
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Enter your email or ID Number, and your password.' });
+        }
 
-        // Locked after too many wrong passwords for this email?
+        const typed      = String(email).toLowerCase().trim();
+        const byIdNumber = /^\d{6}$/.test(typed);
+        const user       = byIdNumber ? await User.findActiveByIdNumber(typed) : await User.findByEmail(typed);
+
+        // One lock per ACCOUNT: signing in by ID Number or by email counts against the same limit
+        const emailKey = user ? user.email.toLowerCase() : (byIdNumber ? `id:${typed}` : typed);
+        // The typed ID Number is a secret: the Audit Logs say HOW the person signed in, never the number itself
+        const loggedLogin = byIdNumber ? { via: 'id_number' } : { email };
+
+        // Locked after too many wrong passwords for this account?
         const lock = loginThrottle.check(emailKey);
         if (lock.locked) {
             return res.status(429).json({ success: false, message: lockedMessage(lock.retryAfterSeconds) });
         }
 
-        const user = await User.findByEmail(emailKey);
-
         if (!user) {
-            // counted too, so the replies never reveal which emails have an account
+            // counted too, so the replies never reveal which emails or ID Numbers have an account
             const attempt = loginThrottle.fail(emailKey);
             if (attempt.justLocked) {
                 return res.status(429).json({ success: false, message: lockedMessage(attempt.retryAfterSeconds) });
             }
-            return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+            return res.status(401).json({ success: false, message: 'Invalid email, ID Number or password.' });
         }
 
         const isMatch = await User.comparePassword(password, user.password);
 
         if (!isMatch) {
-            await logAudit(user.id, 'LOGIN_FAILED', 'users', user.id, { email }, req.ip);
+            await logAudit(user.id, 'LOGIN_FAILED', 'users', user.id, { ...loggedLogin }, req.ip);
             const attempt = loginThrottle.fail(emailKey);
             if (attempt.justLocked) {
                 await logAudit(user.id, 'LOGIN_LOCKED', 'users', user.id,
-                    { email, minutes: Math.round(attempt.retryAfterSeconds / 60) }, req.ip);
+                    { ...loggedLogin, minutes: Math.round(attempt.retryAfterSeconds / 60) }, req.ip);
                 return res.status(429).json({ success: false, message: lockedMessage(attempt.retryAfterSeconds) });
             }
-            return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+            return res.status(401).json({ success: false, message: 'Invalid email, ID Number or password.' });
         }
 
         loginThrottle.clear(emailKey);
@@ -135,7 +147,7 @@ const getMe = async (req, res, next) => {
 /** GET /api/auth/users [Admin+] */
 const getAllUsers = async (req, res, next) => {
     try {
-        const users = await User.findAll();
+        const users = await User.findAll({ includeIdNumber: true });   // this route is Owner-only: only the Owner ever receives ID Numbers
         res.json({ success: true, data: users });
     } catch (err) { next(err); }
 };
@@ -1162,6 +1174,30 @@ const signOut = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
+/** POST /api/auth/users/:id/regenerate-id [Owner only] - Gives that account a NEW random ID Number; the old one stops working at once. */
+const regenerateUserIdNumber = async (req, res, next) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const target = Number.isInteger(id) ? await User.findById(id) : null;
+        if (!target) return res.status(404).json({ success: false, message: 'User not found.' });
+
+        const idNumber = await User.regenerateIdNumber(id);
+        // the audit entry never holds the number itself
+        await logAudit(req.user.id, 'REGENERATE_USER_ID', 'users', id, { target_name: target.name }, req.ip);
+
+        res.json({ success: true, message: `A new ID Number was created for ${target.name}. The old one no longer works.`, data: { id: target.id, id_number: idNumber } });
+    } catch (err) { next(err); }
+};
+
+/** GET /api/auth/my-id-number - ANY logged-in role. A person receives only THEIR OWN ID Number (Edit Profile > Show). */
+const getMyIdNumber = async (req, res, next) => {
+    try {
+        const idNumber = await User.getIdNumber(req.user.id);
+        if (!idNumber) return res.status(404).json({ success: false, message: 'No ID Number is set for this account.' });
+        res.json({ success: true, data: { id_number: idNumber } });
+    } catch (err) { next(err); }
+};
+
 module.exports = {
     signOutCheck, signOut,
     login, getMe, getAllUsers, updateUser, getAuditLogs, exportAuditLogs,
@@ -1169,5 +1205,6 @@ module.exports = {
     requestEmailChangeOtp, confirmEmailChangeOtp,
     requestActionOtp, confirmActionOtp,
     requestChangePasswordOtp, confirmChangePasswordOtp,
-    requestChangeEmailOtp, confirmChangeEmailOtp
+    requestChangeEmailOtp, confirmChangeEmailOtp,
+    regenerateUserIdNumber, getMyIdNumber
 };

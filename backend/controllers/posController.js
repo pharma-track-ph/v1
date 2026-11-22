@@ -8,6 +8,8 @@ const CashSession  = require('../models/CashSession');
 const CashMovement = require('../models/CashMovement');
 const { logAudit } = require('../middleware/authMiddleware');
 const { computeOrder, toCents, centsToPesos } = require('../utils/vat');
+const Money        = require('../utils/money');
+const { verifyApprover } = require('../utils/approvals');
 
 // The reply for a sale whose reference was already saved: success
 function duplicateSaleResponse(res, existing, requesterId) {
@@ -24,7 +26,8 @@ function duplicateSaleResponse(res, existing, requesterId) {
         duplicate:    true,
         message:      'This sale was already recorded.',
         order_id:     existing.id,
-        order_number: existing.order_number
+        order_number: existing.order_number,
+        transaction_number: existing.transaction_number
     });
 }
 
@@ -66,12 +69,14 @@ function groupBatchesForPOS(rows) {
                 low_stock_threshold: r.low_stock_threshold,
                 is_tax_exempt:       r.is_tax_exempt ? 1 : 0,
                 stock_quantity:      0,
-                batch_ids:           []              // ordered FEFO: soonest-expiring first
+                batch_ids:           [],             // ordered FEFO: soonest-expiring first
+                batch_numbers:       []              // the batch numbers of those same batches (the POS searches them)
             });
         }
         const group = map.get(key);
         group.stock_quantity += r.stock_quantity;
         group.batch_ids.push(r.id);
+        if (r.batch_number) group.batch_numbers.push(r.batch_number);
     }
 
     return Array.from(map.values()).map(g => {
@@ -88,7 +93,12 @@ const searchProducts = async (req, res, next) => {
         const { q = '', barcode = '' } = req.query;
 
         if (barcode) {
-            const scanned = await Product.findByBarcode(barcode);
+            // EAN-13, UPC-A and GTIN-14 forms of one printed number all find the same product
+            let scanned = null;
+            for (const candidate of Product.barcodeCandidates(String(barcode).trim())) {
+                scanned = await Product.findByBarcode(candidate);
+                if (scanned) break;
+            }
             if (!scanned) {
                 return res.status(404).json({ success: false, message: 'Product not found for barcode.' });
             }
@@ -213,6 +223,7 @@ const checkout = async (req, res, next) => {
     vat.lines.forEach((lineResult, i) => {
         lineRows[i].forEach((row, j) => {
             row.discount_amount = centsToPesos(lineResult.rowDiscountCents[j]);
+            row.is_scpwd = (seniorPwdAll || lineSeniorFlags[i] === true) ? 1 : 0;   // stored so a later partial void knows
         });
     });
 
@@ -303,12 +314,15 @@ const checkout = async (req, res, next) => {
             client_ref:     clientRef
         };
 
+        // The Transaction Number: continuous, taken inside THIS transaction (a failed sale does not use one up)
+        const transaction_number = await Order.nextTransactionNumber(connection);
+
         // The number is built from the sale's own date and sequence
         let order_number, orderId;
         for (let attempt = 0; ; attempt++) {
             order_number = await Order.generateOrderNumber(saleDate, connection, attempt);
             try {
-                orderId = await Order.create({ ...orderHeader, order_number }, connection);
+                orderId = await Order.create({ ...orderHeader, order_number, transaction_number }, connection);
                 break;
             } catch (insertErr) {
                 const msg = insertErr.sqlMessage || insertErr.message || '';
@@ -338,7 +352,7 @@ const checkout = async (req, res, next) => {
         await connection.commit();
 
         // Step 7: Return receipt
-        await logAudit(req.user.id, 'CHECKOUT', 'orders', orderId, { order_number, total, tax, client_ref: clientRef, offline_sale_time: usedClientTime }, req.ip);
+        await logAudit(req.user.id, 'CHECKOUT', 'orders', orderId, { order_number, transaction_number, total, tax, client_ref: clientRef, offline_sale_time: usedClientTime }, req.ip);
 
         res.status(201).json({
             success: true,
@@ -346,6 +360,7 @@ const checkout = async (req, res, next) => {
             receipt: {
                 order_id:     orderId,
                 order_number,
+                transaction_number,
                 cashier_name: req.user.name,
                 items:        resolvedItems,
                 subtotal,
@@ -450,31 +465,14 @@ const voidLastOrder = async (req, res, next) => {
     let approverId   = null;  // stays null unless a cashier's void needed manager approval
     let approverName = null;
 
-    // Manager/owner override required for cashiers
+    // Manager/owner override required for cashiers: the approver types only their 6-digit ID Number
     if (isCashier) {
-        const { manager_email, manager_password } = req.body;
-
-        if (!manager_email || !manager_password) {
-            return res.status(400).json({
-                success: false,
-                message: 'Admin or owner approval is required to void a transaction.'
-            });
+        const approval = await verifyApprover(req);
+        if (!approval.ok) {
+            return res.status(approval.status).json({ success: false, message: approval.message });
         }
-
-        const manager = await User.findByEmail(manager_email);
-
-        if (!manager || !['admin', 'super_admin'].includes(manager.role)) {
-            // 403, NOT 401: the browser treats any 401 as "your login expired"...
-            return res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        }
-
-        const passwordMatches = await User.comparePassword(manager_password, manager.password);
-        if (!passwordMatches) {
-            return res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        }
-
-        approverId   = manager.id;
-        approverName = manager.name;
+        approverId   = approval.approver.id;
+        approverName = approval.approver.name;
     }
 
     const connection = await db.getConnection();
@@ -555,24 +553,13 @@ const voidLastOrder = async (req, res, next) => {
 async function requireVoidApproval(req, res) {
     if (req.user.role !== 'cashier') return { approverId: null, approverName: null };
 
-    const { manager_email, manager_password } = req.body;
-    if (!manager_email || !manager_password) {
-        res.status(400).json({ success: false, message: 'Admin or owner approval is required to void a transaction.' });
+    // The approver types only their 6-digit ID Number (see utils/approvals.js)
+    const approval = await verifyApprover(req);
+    if (!approval.ok) {
+        res.status(approval.status).json({ success: false, message: approval.message });
         return null;
     }
-
-    const manager = await User.findByEmail(manager_email);
-    if (!manager || !['admin', 'super_admin'].includes(manager.role)) {
-        // 403, NOT 401: the browser treats any 401 as "your login expired" and signs...
-        res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        return null;
-    }
-    const passwordMatches = await User.comparePassword(manager_password, manager.password);
-    if (!passwordMatches) {
-        res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        return null;
-    }
-    return { approverId: manager.id, approverName: manager.name };
+    return { approverId: approval.approver.id, approverName: approval.approver.name };
 }
 
 /** POST /api/pos/partial-void - Body: { order_id, items: [{ order_item_id */
@@ -646,7 +633,9 @@ const partialVoidOrder = async (req, res, next) => {
         for (const row of itemRows) {                       // original rows decide whether the line was discounted
             const key = `${row.product_name}|${row.is_tax_exempt ? 1 : 0}`;
             const g = groups.get(key) || { taxExempt: !!row.is_tax_exempt, discounted: false, kept: [] };
-            if (toCents(row.discount_amount) > 0) g.discounted = true;
+            // the stored per-item flag decides; items from before the flag existed fall back to their discount
+            if (row.is_scpwd === 1 || row.is_scpwd === true
+                || ((row.is_scpwd === null || row.is_scpwd === undefined) && toCents(row.discount_amount) > 0)) g.discounted = true;
             groups.set(key, g);
         }
         for (const row of keptRows) {
@@ -672,7 +661,8 @@ const partialVoidOrder = async (req, res, next) => {
                     unit_cost:       r.unit_cost,
                     subtotal:        centsToPesos(toCents(r.unit_price) * r.keepQty),
                     is_tax_exempt:   r.is_tax_exempt ? 1 : 0,
-                    discount_amount: centsToPesos(vat.lines[li].rowDiscountCents[ri])
+                    discount_amount: centsToPesos(vat.lines[li].rowDiscountCents[ri]),
+                    is_scpwd:        g.discounted ? 1 : 0
                 });
             });
         });
@@ -719,6 +709,7 @@ const partialVoidOrder = async (req, res, next) => {
             total:            newTotal,
             vatable_sales:    vatableSales,
             vat_exempt_sales: vatExemptSales,
+            transaction_number: await Order.nextTransactionNumber(connection),
             payment_method:   order.payment_method,
             amount_tendered:  newTotal,      // the voided amount is refunded on the spot
             change_amount:    0,
@@ -783,6 +774,7 @@ const partialVoidOrder = async (req, res, next) => {
             receipt: {
                 order_id:     newOrderId,
                 order_number: newOrderNumber,
+                transaction_number: header.transaction_number,
                 cashier_name: order.cashier_name,
                 items:        newItems,
                 subtotal,

@@ -34,6 +34,25 @@
         }
         .fp-resend:disabled { color: var(--secondary); cursor: not-allowed; }
         .fp-success-icon { font-size: 2.5rem; text-align: center; margin-bottom: 8px; }
+
+        /* Terms and Conditions: the checkbox under Forgot password, and the popup */
+        .terms-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 14px;
+            font-size: 0.82rem;
+            color: var(--secondary);
+        }
+        .terms-row input { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
+        .terms-row label { cursor: pointer; }
+        .terms-body { font-size: 0.82rem; line-height: 1.55; max-height: 58vh; overflow-y: auto; padding-right: 6px; }
+        .terms-body h4 { margin: 14px 0 4px; font-size: 0.88rem; }
+        .terms-body ul { margin: 0 0 6px 18px; padding: 0; }
+        .terms-body li { margin-bottom: 4px; }
+        .terms-meta { color: var(--secondary); margin-bottom: 8px; }
+        .terms-note { margin-top: 14px; padding: 8px 10px; border-radius: 8px; background: var(--gray-100); color: var(--secondary); }
     </style>
 </head>
 
@@ -48,8 +67,8 @@
 
             <form id="login-form">
                 <div class="form-group">
-                    <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="your@email.com"
+                    <label class="form-label" for="email">Email or ID Number</label>
+                    <input type="text" id="email" name="email" class="form-control" placeholder="Email or 6-digit ID Number"
                         autocomplete="email" required>
                 </div>
 
@@ -66,7 +85,99 @@
                 </button>
 
                 <a href="#" class="forgot-link" id="open-forgot-password">Forgot password?</a>
+
+                <div class="terms-row">
+                    <input type="checkbox" id="terms-accept">
+                    <label for="terms-accept">I agree to the <a href="#" id="open-terms">Terms and Conditions</a></label>
+                </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Terms and Conditions (opened from the sign-in form) -->
+    <div class="modal-overlay" id="terms-modal">
+        <div class="modal" style="max-width:560px">
+            <div class="modal-header">
+                <h3>Terms and Conditions</h3>
+                <button class="btn-close" id="btn-close-terms">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="terms-body">
+                    <p class="terms-meta">Version 1.0 · Effective November 21, 2026</p>
+                    <p>These Terms govern the use of PharmaTrack by the authorized personnel of the pharmacy or drugstore that uses it (the "Pharmacy"). "RA" means Republic Act. By ticking the box and signing in you confirm that you have read and accept them. If you do not accept them, do not sign in.</p>
+
+                    <h4>1. Authorized use and your account</h4>
+                    <ul>
+                        <li>Only personnel authorized by the Pharmacy may use PharmaTrack.</li>
+                        <li>Your email, password and 6-digit ID Number are personal. Do not share them. An Admin's or Owner's ID Number approves voids and register actions: never give yours to anyone.</li>
+                        <li>What is done under your account is recorded in the audit log and is your responsibility.</li>
+                        <li>Entering the system without authority, or using another person's account, may violate the Cybercrime Prevention Act of 2012 (RA 10175).</li>
+                    </ul>
+
+                    <h4>2. Pharmacy practice</h4>
+                    <ul>
+                        <li>Dispensing and selling medicines must follow the Philippine Pharmacy Act (RA 10918) and the Food and Drug Administration Act of 2009 (RA 9711, amending RA 3720).</li>
+                        <li>Prescription drugs and pharmacist-only OTC medicines may be dispensed only by a registered, licensed pharmacist. PharmaTrack does not check prescriptions or licences.</li>
+                        <li>Do not sell expired, damaged, recalled or unregistered products. PharmaTrack blocks expired stock and sells the earliest expiry first, but this is a safeguard and does not replace your own check.</li>
+                        <li>Dangerous drugs are covered by the Comprehensive Dangerous Drugs Act of 2002 (RA 9165) and the rules of the Dangerous Drugs Board.</li>
+                    </ul>
+
+                    <h4>3. Senior Citizen and PWD discounts</h4>
+                    <ul>
+                        <li>Senior citizens (Expanded Senior Citizens Act of 2010, RA 9994) and persons with disability (Magna Carta for Disabled Persons, RA 7277, as amended by RA 9442 and RA 10754) are entitled to a 20% discount and exemption from VAT on medicines for their own use.</li>
+                        <li>Before ticking Senior/PWD, check a valid Senior Citizen or PWD ID, and a prescription where the rules require one. A person who is both a senior citizen and a PWD receives one set of benefits, not both.</li>
+                        <li>PharmaTrack takes the VAT off first and then gives 20% of the remaining price (only the 20% for VAT-exempt products). You must check the result against the current BIR and DOH rules, which can change.</li>
+                        <li>Using a fake ID, or another person's ID, is unlawful.</li>
+                    </ul>
+
+                    <h4>4. Tax, invoices and records</h4>
+                    <ul>
+                        <li>Sales are subject to 12% VAT unless the law exempts them (National Internal Revenue Code, RA 8424, as amended, including by RA 10963 and the Ease of Paying Taxes Act, RA 11976).</li>
+                        <li>Under RA 11976 the invoice is the primary document for the sale of goods and services, and PharmaTrack prints each sale as an "Invoice".</li>
+                        <li>The Pharmacy is responsible for its own BIR registration and permits, for any registration of this system that the BIR requires, and for confirming that the invoice format and numbering meet BIR rules. Using PharmaTrack does not by itself make a business BIR-compliant.</li>
+                        <li>Books and records must be kept for the period the law requires (five years under RA 11976). Do not erase sales or audit records: use the Void functions, which keep a record. Backups exist for this purpose.</li>
+                    </ul>
+
+                    <h4>5. Data privacy</h4>
+                    <ul>
+                        <li>PharmaTrack processes personal data under the Data Privacy Act of 2012 (RA 10173), its Implementing Rules and the issuances of the National Privacy Commission (NPC).</li>
+                        <li>Data processed: your name, email, role, ID Number and password (kept only as a one-way hash), sign-in and activity records (audit log, with the time and IP address), and sales records that show the cashier's name. PharmaTrack does not store customers' names or ID details.</li>
+                        <li>Purposes: running the pharmacy, security, audit and tax record keeping. Data is kept only as long as needed or required by law.</li>
+                        <li>Safeguards: access by role, hashed passwords, an encrypted connection to the database, and audit logging.</li>
+                        <li>You have the rights the law gives data subjects, including to be informed, to access and correct your data, to object, to ask for erasure or blocking, and to complain to the NPC. A personal data breach is reported as the law requires.</li>
+                        <li>Data Protection Officer: <strong>pharma.track.ph@gmail.com</strong>.</li>
+                    </ul>
+
+                    <h4>6. Electronic records</h4>
+                    <ul>
+                        <li>Invoices, records and audit logs created in PharmaTrack are electronic documents under the Electronic Commerce Act (RA 8792) and may be used as evidence. Signing in with your own credentials is your electronic signature on the actions you take.</li>
+                    </ul>
+
+                    <h4>7. Acceptable use</h4>
+                    <ul>
+                        <li>Do not tamper with the system, bypass approvals, enter false data, or interfere with backups or security.</li>
+                        <li>The Pharmacy may monitor use through the audit log and may suspend access for misuse.</li>
+                    </ul>
+
+                    <h4>8. Limits of the system</h4>
+                    <ul>
+                        <li>PharmaTrack is a tool. It can contain errors or be unavailable (internet, power or service problems). Check totals, change and stock yourself: the Pharmacy's records and the law prevail. Forecasts are estimates, not guarantees.</li>
+                    </ul>
+
+                    <h4>9. Changes and governing law</h4>
+                    <ul>
+                        <li>The Pharmacy may update these Terms, and you will be asked to accept the new version.</li>
+                        <li>These Terms are governed by the laws of the Republic of the Philippines.</li>
+                        <li>Contact: <strong>PharmaTrack, pharma.track.ph@gmail.com</strong>.</li>
+                    </ul>
+
+                    <p class="terms-note">This is a general statement of the rules PharmaTrack is built around. It is not legal advice.</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" id="btn-close-terms-footer">Close</button>
+                <button class="btn btn-primary" id="btn-agree-terms">I Agree</button>
+            </div>
         </div>
     </div>
 
@@ -199,6 +310,29 @@
             Toast.show(logoutReason, 'info');
         }
 
+        // Terms and Conditions: the tick is remembered on this browser (for this version of the Terms)
+        const TERMS_VERSION = '1.0';
+        const TERMS_KEY     = 'pharmatrack_terms_accepted';
+        const termsBox      = document.getElementById('terms-accept');
+        const termsModal    = document.getElementById('terms-modal');
+        try { termsBox.checked = localStorage.getItem(TERMS_KEY) === TERMS_VERSION; } catch (e) { termsBox.checked = false; }
+        termsBox.addEventListener('change', () => {
+            try {
+                if (termsBox.checked) localStorage.setItem(TERMS_KEY, TERMS_VERSION);
+                else                  localStorage.removeItem(TERMS_KEY);
+            } catch (e) { /* storage unavailable: the tick just is not remembered */ }
+            if (termsBox.checked) document.getElementById('login-error').textContent = '';
+        });
+        const closeTerms = () => termsModal.classList.remove('active');
+        document.getElementById('open-terms').addEventListener('click', (e) => { e.preventDefault(); termsModal.classList.add('active'); });
+        document.getElementById('btn-close-terms').addEventListener('click', closeTerms);
+        document.getElementById('btn-close-terms-footer').addEventListener('click', closeTerms);
+        document.getElementById('btn-agree-terms').addEventListener('click', () => {
+            termsBox.checked = true;
+            termsBox.dispatchEvent(new Event('change'));
+            closeTerms();
+        });
+
         // Login Form
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -208,12 +342,19 @@
             const errorEl = document.getElementById('login-error');
             const btn = document.getElementById('login-btn');
 
+            // The Terms and Conditions must be accepted to sign in
+            if (!termsBox.checked) {
+                errorEl.textContent = 'Please read and accept the Terms and Conditions to sign in.';
+                termsBox.focus();
+                return;
+            }
+
             btn.disabled = true;
             btn.textContent = 'Signing in…';
             errorEl.textContent = '';
 
             try {
-                const result = await API.post('/auth/login', { email, password });
+                const result = await API.post('/auth/login', { email, password, accepted_terms: true });
 
                 if (result.success) {
                     Auth.saveSession(result.token, result.user);
@@ -251,7 +392,7 @@
         function fpOpen() {
             fpVerifiedEmail = '';
             fpResetToken    = '';
-            document.getElementById('fp-email').value = document.getElementById('email').value.trim();
+            { const typed = document.getElementById('email').value.trim(); document.getElementById('fp-email').value = typed.includes('@') ? typed : ''; }   // an ID Number is not an email to send a code to
             document.getElementById('fp-otp').value = '';
             document.getElementById('fp-new-password').value = '';
             document.getElementById('fp-confirm-password').value = '';

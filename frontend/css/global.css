@@ -1531,6 +1531,10 @@ tr.row-soldout   td { background: #f4f4f5 !important; }
 
 .dlg-change { color: var(--success); font-weight: 600; }
 
+/* the dashed line and the bold TOTAL AMOUNT DUE row inside the summary box */
+.dlg-rule  { border-top: 1px dashed var(--gray-300); margin: 6px 0; }
+.dlg-grand { color: var(--gray-800); font-weight: 700; font-size: 0.95rem; }
+
 .dlg-tag {
     display:        inline-block;
     margin-left:    6px;

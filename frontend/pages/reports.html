@@ -70,10 +70,8 @@
             <!-- SALES TAB -->
             <div id="tab-sales" class="confined-tab-panel">
                 <div class="toolbar-row">
-                    <button class="period-btn active" data-period="daily">Daily</button>
-                    <button class="period-btn" data-period="weekly">Weekly</button>
-                    <button class="period-btn" data-period="monthly">Monthly</button>
                     <button class="period-btn" data-period="custom">Custom</button>
+                    <span class="text-muted" id="sales-range-note" style="font-size:0.82rem;align-self:center"></span>
 
                     <div id="custom-dates">
                         <label>From</label>
@@ -89,7 +87,6 @@
                         <select class="form-control report-user-select"><option value="">All Users</option></select>
                     </div>
 
-                    <div class="spacer"></div>
                     <div class="export-dropdown" id="sales-export-dropdown">
                         <button class="btn btn-outline" id="sales-export-toggle">Export ▾</button>
                         <div class="export-menu hidden" id="sales-export-menu">
@@ -115,7 +112,8 @@
                                 <tr>
                                     <th style="width:30px"></th>
                                     <th class="col-text sticky-col sortable-col" data-sort-key="order_number">Order #</th>
-                                    <th class="col-text sortable-col" data-sort-key="created_at">Date/Time</th>
+                                    <th class="col-text sortable-col" data-sort-key="transaction_number">Transaction No.</th>
+                                <th class="col-text sortable-col" data-sort-key="created_at">Date/Time</th>
                                     <th class="col-text sortable-col" data-sort-key="cashier_name">Processed By</th>
                                     <th class="col-num sortable-col" data-sort-key="subtotal">Subtotal</th>
                                     <th class="col-num sortable-col cost-col" data-sort-key="purchase_cost">Purchase Cost</th>
@@ -136,21 +134,9 @@
             <!-- EXPIRED TAB -->
             <div id="tab-expired" class="confined-tab-panel" style="display:none">
                 <div class="toolbar-row">
-                    <button class="period-btn active" data-expired-range="1">1 Month</button>
-                    <button class="period-btn" data-expired-range="3">3 Months</button>
-                    <button class="period-btn" data-expired-range="6">6 Months</button>
-                    <button class="period-btn" data-expired-range="all">All Time</button>
                     <button class="period-btn" data-expired-range="custom">Custom</button>
+                    <span class="text-muted" id="expired-range-note" style="font-size:0.82rem;align-self:center"></span>
 
-                    <div id="expired-custom-dates">
-                        <label>From</label>
-                        <input type="date" id="expired-start">
-                        <label>To</label>
-                        <input type="date" id="expired-end">
-                        <button class="btn btn-primary btn-sm" id="btn-run-expired">Apply</button>
-                    </div>
-
-                    <div class="spacer"></div>
                     <div class="export-dropdown" id="expired-export-dropdown">
                         <button class="btn btn-outline" id="expired-export-toggle">Export ▾</button>
                         <div class="export-menu hidden" id="expired-export-menu">
@@ -158,6 +144,14 @@
                             <button class="export-menu-item" data-format="pdf">PDF</button>
                             <button class="export-menu-item" data-format="word">Word (.docx)</button>
                         </div>
+                    </div>
+
+                    <div id="expired-custom-dates">
+                        <label>From</label>
+                        <input type="date" id="expired-start">
+                        <label>To</label>
+                        <input type="date" id="expired-end">
+                        <button class="btn btn-primary btn-sm" id="btn-run-expired">Apply</button>
                     </div>
                 </div>
                 <div class="expired-stats" id="expired-stats"></div>
@@ -187,10 +181,8 @@
             <!-- VOID TAB -->
             <div id="tab-void" class="confined-tab-panel" style="display:none">
                 <div class="toolbar-row">
-                    <button class="period-btn active" data-void-period="daily">Daily</button>
-                    <button class="period-btn" data-void-period="weekly">Weekly</button>
-                    <button class="period-btn" data-void-period="monthly">Monthly</button>
                     <button class="period-btn" data-void-period="custom">Custom</button>
+                    <span class="text-muted" id="void-range-note" style="font-size:0.82rem;align-self:center"></span>
 
                     <div id="void-custom-dates">
                         <label>From</label>
@@ -205,7 +197,6 @@
                         <select class="form-control report-user-select"><option value="">All Users</option></select>
                     </div>
 
-                    <div class="spacer"></div>
                     <div class="export-dropdown" id="void-export-dropdown">
                         <button class="btn btn-outline" id="void-export-toggle">Export ▾</button>
                         <div class="export-menu hidden" id="void-export-menu">
@@ -222,7 +213,8 @@
                                 <tr>
                                     <th style="width:30px"></th>
                                     <th class="col-text sticky-col sortable-col" data-sort-key="order_number">Order #</th>
-                                    <th class="col-text sortable-col" data-sort-key="created_at">Sold At</th>
+                                    <th class="col-text sortable-col" data-sort-key="transaction_number">Transaction No.</th>
+                                <th class="col-text sortable-col" data-sort-key="created_at">Sold At</th>
                                     <th class="col-text sortable-col" data-sort-key="cashier_name">Processed By</th>
                                     <th class="col-text sortable-col" data-sort-key="voided_by_name">Voided By</th>
                                     <th class="col-text sortable-col" data-sort-key="voided_at">Voided At</th>
@@ -242,10 +234,8 @@
             <!-- REGISTER TAB -->
             <div id="tab-register" class="confined-tab-panel" style="display:none">
                 <div class="toolbar-row">
-                    <button class="period-btn active" data-register-period="daily">Daily</button>
-                    <button class="period-btn" data-register-period="weekly">Weekly</button>
-                    <button class="period-btn" data-register-period="monthly">Monthly</button>
                     <button class="period-btn" data-register-period="custom">Custom</button>
+                    <span class="text-muted" id="register-range-note" style="font-size:0.82rem;align-self:center"></span>
 
                     <div id="register-custom-dates">
                         <label>From</label>
@@ -260,7 +250,6 @@
                         <select class="form-control report-user-select"><option value="">All Users</option></select>
                     </div>
 
-                    <div class="spacer"></div>
                     <div class="export-dropdown" id="register-export-dropdown">
                         <button class="btn btn-outline" id="register-export-toggle">Export ▾</button>
                         <div class="export-menu hidden" id="register-export-menu">
@@ -310,6 +299,8 @@
 <div id="toast-container" class="toast-container"></div>
 <script src="../js/passwordToggle.js"></script>
 <script src="../js/main.js"></script>
+<script src="../js/tableLayout.js"></script>
+<script src="../js/money.js"></script>
 <script src="../js/receipt.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -419,6 +410,21 @@ document.addEventListener('DOMContentLoaded', () => {
     let salesData = [];
     let salesSort  = null; // set once the table's sortable headers are wired up
     let salesPaginate = null; // set once, alongside salesSort (see loadSalesReport)
+
+    // Column widths (shared rule, tableLayout.js): each report table is measured from ALL the rows of the report (not the page on
+    // screen), so Prev/Next and sorting never move a column. They are measured again only when the report's data is loaded again.
+    const tableLayouts = {};
+    const shownRows    = {};
+    function layoutReport(key, tbodyId, renderFn, getAll) {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody || typeof TableLayout === 'undefined') return;
+        if (!tableLayouts[key]) {
+            tableLayouts[key] = TableLayout.attach(tbody.closest('table'), {
+                rowsHtml: () => TableLayout.captureRows(tbody, renderFn, getAll(), shownRows[key] || [])
+            });
+        }
+        tableLayouts[key].refresh();
+    }
     const startInput  = document.getElementById('report-start');
     const endInput    = document.getElementById('report-end');
     const customDates = document.getElementById('custom-dates');
@@ -483,6 +489,35 @@ document.addEventListener('DOMContentLoaded', () => {
         return { start: fmt(start), end: fmt(end) };
     }
 
+    // Every date picker on this page: nothing later than today (Manila), From never after To
+    function dateProblem(s, e) {
+        const today = Fmt.todayManila();
+        if (!s || !e) return 'Select both dates.';
+        if (s > today || e > today) return 'Dates cannot be later than today.';
+        if (s > e) return 'From date cannot be later than the To date.';
+        return null;
+    }
+    function limitDates() {
+        const today = Fmt.todayManila();
+        [[startInput, endInput], [expiredStartInput, expiredEndInput], [voidStartInput, voidEndInput], [registerStartInput, registerEndInput]].forEach(([s, e]) => {
+            if (!s || !e) return;
+            s.max = today; e.max = today;
+            const sync = () => { e.min = s.value || ''; s.max = e.value || today; };
+            s.addEventListener('change', sync); e.addEventListener('change', sync);
+            sync();
+        });
+    }
+    // The little note beside the Custom button: which dates the table is showing
+    function setRangeNote(id, start, end, fallback) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const today = Fmt.todayManila();
+        const nice = d => Fmt.date(d + 'T00:00:00+08:00');
+        el.textContent = (start && end)
+            ? (start === end ? (start === today ? `Showing today (${nice(start)})` : `Showing ${nice(start)}`) : `Showing ${nice(start)} to ${nice(end)}`)
+            : (fallback || '');
+    }
+
     // Period buttons
     periodBtns.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -511,6 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Custom "Generate Report" click
     document.getElementById('btn-run-report')?.addEventListener('click', () => {
         const s = startInput.value, e = endInput.value;
+        { const bad = dateProblem(s, e); if (bad) { Toast.show(bad, 'warning'); return; } }
         if (!s || !e) { Toast.show('Select both dates.', 'warning'); return; }
         if (s > e)    { Toast.show('Start date must be before end date.', 'warning'); return; }
         loadSalesReport(s, e);
@@ -524,6 +560,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Load sales report
     async function loadSalesReport(start, end) {
+        setRangeNote('sales-range-note', start, end);
         const tbody = document.getElementById('sales-tbody');
         tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
         document.getElementById('sales-summary-chips').style.display = 'none';
@@ -536,6 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         salesData = data.data || [];
+        layoutReport('sales', 'sales-tbody', renderSalesTable, () => salesData);
         const s   = data.summary || {};
         document.getElementById('chip-total-sales').textContent = Fmt.currency(s.total_sales   || 0);
         document.getElementById('chip-total-cost').textContent  = Fmt.currency(s.total_cost    || 0);
@@ -564,7 +602,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!salesPaginate) {
             salesPaginate = Paginate.attach(document.getElementById('sales-pagination'), {
                 getData:  () => salesData,
-                onRender: (pageItems) => renderSalesTable(pageItems),
+                onRender: (pageItems) => { shownRows.sales = pageItems; renderSalesTable(pageItems); },
                 pageSize: 25
             });
         }
@@ -580,13 +618,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const tint = (key) => key === activeKey ? ' sort-col-tint' : '';
 
         if (!salesData.length) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:24px">No transactions found for this period.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted" style="padding:24px">No transactions found for this period.</td></tr>';
             return;
         }
         tbody.innerHTML = pageItems.map((o) => `
             <tr>
                 <td><button class="btn-expand" data-key="${o.order_number}" title="View items sold">▶</button></td>
                 <td class="fw-600 col-text sticky-col${tint('order_number')}">${o.order_number}${o.parent_order_number ? `<div class="replaces-tag">Replaces ${escHtml(o.parent_order_number)}</div>` : ''}</td>
+                <td class="col-text${tint('transaction_number')}">${escHtml(o.transaction_number || '—')}</td>
                 <td class="col-text${tint('created_at')}">${Fmt.datetime(o.created_at)}</td>
                 <td class="col-text${tint('cashier_name')}">${o.cashier_name}</td>
                 <td class="col-num${tint('subtotal')}">${Fmt.currency(o.subtotal)}</td>
@@ -596,7 +635,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td class="fw-600 col-num cost-col${tint('profit')}" style="color:${parseFloat(o.profit || 0) >= 0 ? 'var(--success)' : 'var(--danger)'}">${Fmt.currency(o.profit)}</td>
             </tr>
             <tr class="detail-row hidden" id="order-detail-${o.order_number}">
-                <td colspan="9">
+                <td colspan="10">
                     <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">
                         <button type="button" class="btn btn-light btn-sm btn-print-receipt" data-key="${o.order_number}">Print Receipt</button>
                         ${o.parent_order_number ? `<button type="button" class="btn btn-light btn-sm btn-view-partial" data-id="${o.id}">View Partial Void</button>` : ''}
@@ -644,7 +683,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('tab-expired').style.display  = id === 'expired'  ? '' : 'none';
             document.getElementById('tab-void').style.display     = id === 'void'     ? '' : 'none';
             document.getElementById('tab-register').style.display = id === 'register' ? '' : 'none';
-            if (id === 'expired') loadExpiredReport({ months: '1' });
+            if (id === 'expired') loadExpiredReport({});   // everything expired up to today
             if (id === 'void') {
                 const r = getDateRange('daily');
                 voidStartInput.value = r.start;
@@ -664,7 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const expiredStartInput  = document.getElementById('expired-start');
     const expiredEndInput    = document.getElementById('expired-end');
     const expiredCustomDates = document.getElementById('expired-custom-dates');
-    let expiredCurrentRange  = { months: '1' }; // tracks whatever's currently applied, for export to mirror
+    let expiredCurrentRange  = {}; // tracks whatever's currently applied, for export to mirror (empty = everything expired up to today)
     let expiredData      = [];
     let expiredSort       = null; // set once the table's sortable headers are wired up
     let expiredPaginate   = null; // set once, alongside expiredSort (see loadExpiredReport)
@@ -677,6 +716,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (range === 'custom') {
                 expiredCustomDates.classList.add('visible');
+                if (!expiredStartInput.value) expiredStartInput.value = expiredEndInput.value = Fmt.todayManila();
                 return;
             }
 
@@ -687,6 +727,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-run-expired')?.addEventListener('click', () => {
         const s = expiredStartInput.value, e = expiredEndInput.value;
+        { const bad = dateProblem(s, e); if (bad) { Toast.show(bad, 'warning'); return; } }
         if (!s || !e) { Toast.show('Select both dates.', 'warning'); return; }
         if (s > e)    { Toast.show('Start date must be before end date.', 'warning'); return; }
         loadExpiredReport({ start_date: s, end_date: e });
@@ -701,6 +742,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadExpiredReport(params) {
         params = params || {};
         expiredCurrentRange = params;
+        setRangeNote('expired-range-note', params.start_date, params.end_date, 'Showing all expired stock up to today');
         const tbody = document.getElementById('expired-tbody');
         tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
         document.getElementById('expired-stats').innerHTML = '';
@@ -715,6 +757,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const { data: expired, summary } = data;
         expiredData = expired || [];
+        layoutReport('expired', 'expired-tbody', renderExpiredTable, () => expiredData);
         document.getElementById('expired-stats').innerHTML = `
             <div class="expired-stat-card"><div class="stat-label">Expired Products</div><div class="stat-value">${summary.total_products}</div></div>
             <div class="expired-stat-card cost-col"><div class="stat-label">Total Value Lost</div><div class="stat-value">${Fmt.currency(summary.total_value_lost)}</div></div>`;
@@ -736,7 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!expiredPaginate) {
             expiredPaginate = Paginate.attach(document.getElementById('expired-pagination'), {
                 getData:  () => expiredData,
-                onRender: (pageItems) => renderExpiredTable(pageItems),
+                onRender: (pageItems) => { shownRows.expired = pageItems; renderExpiredTable(pageItems); },
                 pageSize: 25
             });
         }
@@ -797,6 +840,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-run-void')?.addEventListener('click', () => {
         const s = voidStartInput.value, e = voidEndInput.value;
+        { const bad = dateProblem(s, e); if (bad) { Toast.show(bad, 'warning'); return; } }
         if (!s || !e) { Toast.show('Select both dates.', 'warning'); return; }
         if (s > e)    { Toast.show('Start date must be before end date.', 'warning'); return; }
         loadVoidReport(s, e);
@@ -809,6 +853,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function loadVoidReport(start, end) {
+        setRangeNote('void-range-note', start, end);
         const tbody = document.getElementById('void-tbody');
         tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
 
@@ -825,6 +870,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         voidData = data.data || [];
+        layoutReport('void', 'void-tbody', renderVoidTable, () => voidData);
 
         if (!voidSort) {
             voidSort = TableSort.attach(document.querySelector('#tab-void thead'), {
@@ -845,7 +891,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!voidPaginate) {
             voidPaginate = Paginate.attach(document.getElementById('void-pagination'), {
                 getData:  () => voidData,
-                onRender: (pageItems) => renderVoidTable(pageItems),
+                onRender: (pageItems) => { shownRows.void = pageItems; renderVoidTable(pageItems); },
                 pageSize: 25
             });
         }
@@ -918,7 +964,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const tint = (key) => key === activeKey ? ' sort-col-tint' : '';
 
         if (!voidData.length) {
-            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted" style="padding:24px">No voided transactions for this period.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:24px">No voided transactions for this period.</td></tr>';
             return;
         }
 
@@ -926,6 +972,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <tr>
                 <td><button class="btn-expand" data-key="${o.order_number}" title="View items sold">▶</button></td>
                 <td class="fw-600 col-text sticky-col${tint('order_number')}">${o.order_number}</td>
+                <td class="col-text${tint('transaction_number')}">${escHtml(o.transaction_number || '—')}</td>
                 <td class="col-text${tint('created_at')}">${Fmt.datetime(o.created_at)}</td>
                 <td class="col-text${tint('cashier_name')}">${o.cashier_name}</td>
                 <td class="col-text${tint('voided_by_name')}">${o.voided_by_name || '—'}</td>
@@ -936,7 +983,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : '<span class="void-type-full">Full void</span>'}</td>
             </tr>
             <tr class="detail-row hidden" id="order-detail-void-${o.order_number}">
-                <td colspan="8">
+                <td colspan="9">
                     ${o.is_partial ? `<div style="font-size:0.82rem;margin-bottom:10px">
                         <strong>Partial void.</strong> Voided: ${(o.voided_items || []).map(v => `${escHtml(v.name)} x${v.quantity} (${Fmt.currency(v.amount)})`).join(', ') || '-'}.
                         Refund ${Fmt.currency(o.refund_amount || 0)}. The remaining items are on <strong>${escHtml(o.replaced_by_order_number || 'a new receipt')}</strong>.
@@ -996,6 +1043,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-run-register')?.addEventListener('click', () => {
         const s = registerStartInput.value, e = registerEndInput.value;
+        { const bad = dateProblem(s, e); if (bad) { Toast.show(bad, 'warning'); return; } }
         if (!s || !e) { Toast.show('Select both dates.', 'warning'); return; }
         if (s > e)    { Toast.show('Start date must be before end date.', 'warning'); return; }
         loadRegisterReport(s, e);
@@ -1008,6 +1056,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function loadRegisterReport(start, end) {
+        setRangeNote('register-range-note', start, end);
         const tbody = document.getElementById('register-tbody');
         tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
         document.getElementById('register-summary-chips').style.display = 'none';
@@ -1025,6 +1074,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         registerData = data.data || [];
+        layoutReport('register', 'register-tbody', renderRegisterTable, () => registerData);
         const s = data.summary || {};
         document.getElementById('chip-register-count').textContent    = s.total_sessions || 0;
         document.getElementById('chip-register-open').textContent     = s.open_count || 0;
@@ -1052,7 +1102,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!registerPaginate) {
             registerPaginate = Paginate.attach(document.getElementById('register-pagination'), {
                 getData:  () => registerData,
-                onRender: (pageItems) => renderRegisterTable(pageItems),
+                onRender: (pageItems) => { shownRows.register = pageItems; renderRegisterTable(pageItems); },
                 pageSize: 25
             });
         }
@@ -1177,6 +1227,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tab === 'register') loadRegisterReport(registerStartInput.value, registerEndInput.value);
     }
 
+    limitDates();
     const initRange = getDateRange('daily');
     startInput.value = initRange.start;
     endInput.value   = initRange.end;

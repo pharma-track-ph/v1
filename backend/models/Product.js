@@ -23,9 +23,9 @@ const Product = {
         const params = [];
 
         if (search) {
-            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR batch_number LIKE ? OR barcode = ?)';
+            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR batch_number LIKE ? OR barcode LIKE ?)';   // a barcode matches ANYWHERE in the code, like the name and batch do
             const like = `%${search}%`;
-            params.push(like, like, like, search);
+            params.push(like, like, like, like);
         }
 
         if (category) {
@@ -222,9 +222,9 @@ const Product = {
         `;
         const params = [];
         if (search) {
-            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR batch_number LIKE ? OR barcode = ?)';
+            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR batch_number LIKE ? OR barcode LIKE ?)';   // a barcode matches ANYWHERE in the code
             const like = `%${search}%`;
-            params.push(like, like, like, search);
+            params.push(like, like, like, like);
 
             // A short or common search term (e.g. just "a") can match dozens...
             sql += ` ORDER BY
@@ -318,6 +318,19 @@ const Product = {
         const escaped = String(category).replace(/[\\%_]/g, ch => '\\' + ch);
         params.push(`%|${escaped}|%`);
         return " AND CONCAT('|', category, '|') LIKE ? ESCAPE '\\\\'";
+    },
+
+    // A barcode is letters, numbers, dots, dashes and underscores (what scanners and printed labels carry)
+    BARCODE_PATTERN: /^[A-Za-z0-9._-]{1,80}$/,
+
+    // The forms one printed code may be stored as: EAN-13, UPC-A (12), GTIN-14 and EAN-8 differ only by leading zeros
+    barcodeCandidates: (code) => {
+        const list = [code];
+        if (/^\d+$/.test(code)) {
+            const bare = code.replace(/^0+/, '');
+            for (const len of [14, 13, 12, 8]) if (bare.length && bare.length <= len) list.push(bare.padStart(len, '0'));
+        }
+        return [...new Set(list)];
     },
 
     // The barcode is shared by every Item No. of ONE brand
@@ -716,9 +729,9 @@ const Product = {
         `;
         const params = [];
         if (search) {
-            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR barcode = ?)';
+            sql += ' AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?)';   // a barcode matches ANYWHERE in the code
             const like = `%${search}%`;
-            params.push(like, like, search);
+            params.push(like, like, like);
         }
         if (category) { sql += Product._categoryClause(category, params); }
         sql += ' ORDER BY id ASC';
@@ -798,6 +811,12 @@ const Product = {
         // Several categories per product, validated here
         await Product.refreshCategoryLimit();
         const category = Product.normalizeCategories(data.categories ?? data.category);
+        if (data.barcode !== undefined && data.barcode !== null) {
+            data.barcode = String(data.barcode).trim() || null;      // a blank barcode means none: one is generated after saving
+            if (data.barcode && !Product.BARCODE_PATTERN.test(data.barcode)) {
+                throw Product._invalid('A barcode can only contain letters, numbers, dots, dashes and underscores (up to 80 characters).');
+            }
+        }
         await Product.assertBarcodeFree(data.barcode, data.name);
 
         return Product.create({ batch_number: null, ...data, category });
@@ -839,7 +858,13 @@ const Product = {
         const category = (data.categories === undefined && categoryInput === undefined)
             ? rows[0].category
             : Product.normalizeCategories(data.categories ?? categoryInput);
-        await Product.assertBarcodeFree(barcode, name);
+        // A blank barcode never erases the one the brand has; a typed or scanned one replaces it on EVERY Item No. of the brand
+        const barcodeToSave = (barcode === undefined || barcode === null || String(barcode).trim() === '')
+            ? currentBarcode : String(barcode).trim();
+        if (barcodeToSave && barcodeToSave !== currentBarcode && !Product.BARCODE_PATTERN.test(barcodeToSave)) {
+            throw Product._invalid('A barcode can only contain letters, numbers, dots, dashes and underscores (up to 80 characters).');
+        }
+        await Product.assertBarcodeFree(barcodeToSave, name);
 
         // Tax Exempt applies to EVERY Item No. row of the brand
         const taxExemptFlag = is_tax_exempt === undefined
@@ -851,7 +876,7 @@ const Product = {
                 name = ?, generic_name = ?, category = ?, supplier = ?,
                 description = ?, barcode = ?, price = ?, cost = ?, low_stock_threshold = ?, is_tax_exempt = ?
              WHERE name = ? AND is_active = 1`,
-            [name, generic_name, category, supplier, description, barcode, price, cost, low_stock_threshold, taxExemptFlag, oldName]
+            [name, generic_name, category, supplier, description, barcodeToSave, price, cost, low_stock_threshold, taxExemptFlag, oldName]
         );
         return result.affectedRows;
     },
@@ -1095,9 +1120,9 @@ const Product = {
             `SELECT *, DATEDIFF(expiry_date, CURDATE()) AS days_until_expiry
              FROM products
              WHERE is_active = 1
-               AND (name LIKE ? OR generic_name LIKE ? OR category LIKE ? OR description LIKE ? OR barcode = ?)
+               AND (name LIKE ? OR generic_name LIKE ? OR category LIKE ? OR description LIKE ? OR barcode LIKE ?)
              ORDER BY id ASC`,
-            [like, like, like, like, search]
+            [like, like, like, like, like]
         );
 
         const groups = new Map();

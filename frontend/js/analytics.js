@@ -206,6 +206,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     btn.textContent = isHidden ? '▼' : '▶';
                 });
             });
+
+            // Column widths (shared rule, tableLayout.js): this table shows all of its rows, so it is measured as it is
+            if (typeof TableLayout !== 'undefined') TableLayout.attach(tbody.closest('table')).refresh();
         }
     }
 });

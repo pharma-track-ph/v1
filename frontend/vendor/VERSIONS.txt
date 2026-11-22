@@ -1,20 +1,6 @@
 Browser libraries hosted by PharmaTrack (copied by backend/scripts/copy-vendor.js).
 Do not edit these files by hand: change the version with npm and run "npm run vendor".
 
-zxing-library.min.js
-  package : @zxing/library@0.23.0
-  file    : umd/index.min.js
-  used by : POS: camera barcode scanner
-  sha384  : 0ASr5PEWAMtTnWsn0PzKmioHVDA4+QqFiJr94io/0DCrGP6E1gRAmbO6O8y5WZW9
-  license : licenses/zxing-library.min.LICENSE.txt
-
-zxing-browser.min.js
-  package : @zxing/browser@0.2.1
-  file    : umd/zxing-browser.min.js
-  used by : POS: camera barcode scanner
-  sha384  : HRtzk9lZgkbSgvUyQrnfC/GxiXZgwaNyD7hC9wcXlsBpDhkS80ISl73juef2FRuf
-  license : licenses/zxing-browser.min.LICENSE.txt
-
 JsBarcode.all.min.js
   package : jsbarcode@3.12.3
   file    : dist/JsBarcode.all.min.js

@@ -50,7 +50,7 @@ const getSalesReport = async (req, res, next) => {
 
         // Main orders query
         let sql = `
-            SELECT o.id, o.order_number, o.cashier_id, o.subtotal, o.discount,
+            SELECT o.id, o.order_number, o.transaction_number, o.cashier_id, o.subtotal, o.discount,
                    o.vatable_sales, o.vat_exempt_sales,
                    o.tax, o.total, o.payment_method, o.amount_tendered,
                    o.change_amount, o.status, o.notes, o.created_at,
@@ -70,7 +70,7 @@ const getSalesReport = async (req, res, next) => {
         if (end_date)   { sql += ' AND DATE(o.created_at) <= ?'; params.push(end_date);   }
         if (userId)     { sql += ' AND o.cashier_id = ?'; params.push(userId); }
 
-        sql += ` GROUP BY o.id, o.order_number, o.cashier_id, o.subtotal, o.discount,
+        sql += ` GROUP BY o.id, o.order_number, o.transaction_number, o.cashier_id, o.subtotal, o.discount,
                          o.vatable_sales, o.vat_exempt_sales,
                          o.tax, o.total, o.payment_method, o.amount_tendered,
                          o.change_amount, o.status, o.notes, o.created_at, u.name, parent.order_number
@@ -94,7 +94,7 @@ const getSalesReport = async (req, res, next) => {
         const placeholders = orderIds.map(() => '?').join(',');
         const [items] = await db.query(
             `SELECT order_id, product_name, quantity, unit_price, subtotal,
-                    is_tax_exempt, discount_amount
+                    is_tax_exempt, discount_amount, is_scpwd
              FROM order_items
              WHERE order_id IN (${placeholders})
              ORDER BY order_id, id`,
@@ -138,6 +138,7 @@ const getSalesReport = async (req, res, next) => {
 // What every Sales export contains (PDF, Excel, Word, CSV)
 const SALES_EXPORT_COLUMNS = [
     { label: 'Order #',      excelWidth: 20, pdfWidth: 100 },
+    { label: 'Transaction No.', excelWidth: 18, pdfWidth: 84 },
     { label: 'Date/Time',    excelWidth: 26, pdfWidth: 118 },
     { label: 'Processed By', excelWidth: 24, pdfWidth: 120 },
     { label: 'Subtotal',     excelWidth: 14, pdfWidth: 70  },
@@ -163,7 +164,7 @@ const exportSalesReport = async (req, res, next) => {
         const userId = scopedUserId(req);
 
         let sql = `
-            SELECT o.order_number, o.created_at, o.subtotal, o.discount, o.total,
+            SELECT o.order_number, o.transaction_number, o.created_at, o.subtotal, o.discount, o.total,
                    o.payment_method, u.name AS cashier_name
             FROM orders o
             JOIN users u ON u.id = o.cashier_id
@@ -179,7 +180,7 @@ const exportSalesReport = async (req, res, next) => {
 
         // Purchase Cost and Profit are NOT part of any Sales export
         const rows = orders.map(o => [
-            o.order_number, formatShortDateTime(o.created_at), o.cashier_name,
+            o.order_number, o.transaction_number, formatShortDateTime(o.created_at), o.cashier_name,
             `₱${Number(o.subtotal).toFixed(2)}`,
             `₱${Number(o.discount).toFixed(2)}`,
             `₱${Number(o.total).toFixed(2)}`
@@ -187,11 +188,11 @@ const exportSalesReport = async (req, res, next) => {
 
         const scopeName = await filteredUserName(req, userId);
 
-        // The total sales amount sits alone under the Total column
+        // The sum of the Total column sits under it, on a row labelled "Overall Total"
         let totalsRow = null;
         if (orders.length) {
-            const totalSales = orders.reduce((s, o) => s + parseFloat(o.total || 0), 0);
-            totalsRow = ['', '', '', '', '', `₱${totalSales.toFixed(2)}`];
+            const totalCents = orders.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0);
+            totalsRow = ['Overall Total', '', '', '', '', '', `\u20b1${(totalCents / 100).toFixed(2)}`];
         }
 
         await exportReport(req.params.format, {
@@ -303,6 +304,10 @@ const exportExpiredReport = async (req, res, next) => {
             filename:    'PharmaTrack_Expired_Inventory_Report',
             columns:     out.columns,
             rows:        out.rows,
+            // The Value Lost total (never given to a Pharmacist, who does not see costs)
+            totalsRow:   (!isCashier(req) && rows.length)
+                ? ['Overall Total', '', '', '', '', '', '', `\u20b1${(rows.reduce((s, r) => s + Math.round(Number(r.value_lost || 0) * 100), 0) / 100).toFixed(2)}`]
+                : null,
             periodLabel
         });
     } catch (err) { next(err); }
@@ -369,7 +374,7 @@ const getVoidReport = async (req, res, next) => {
         const userId = scopedUserId(req);
 
         let sql = `
-            SELECT o.id, o.order_number, o.created_at, o.total, o.subtotal, o.discount,
+            SELECT o.id, o.order_number, o.transaction_number, o.created_at, o.total, o.subtotal, o.discount,
                    cashier.name AS cashier_name,
                    voider.name  AS voided_by_name,
                    al.created_at AS voided_at,
@@ -438,6 +443,7 @@ const getVoidReport = async (req, res, next) => {
 
 const VOID_COLUMNS = [
     { label: 'Order #',            excelWidth: 20, pdfWidth: 90  },
+    { label: 'Transaction No.',     excelWidth: 18, pdfWidth: 80  },
     { label: 'Sold At',             excelWidth: 26, pdfWidth: 108 },
     { label: 'Processed By',        excelWidth: 22, pdfWidth: 95  },
     { label: 'Voided By',           excelWidth: 18, pdfWidth: 90  },
@@ -453,7 +459,7 @@ const exportVoidReport = async (req, res, next) => {
         const userId = scopedUserId(req);
 
         let sql = `
-            SELECT o.order_number, o.created_at, o.total,
+            SELECT o.order_number, o.transaction_number, o.created_at, o.total,
                    cashier.name AS cashier_name,
                    voider.name  AS voided_by_name,
                    al.created_at AS voided_at,
@@ -485,7 +491,7 @@ const exportVoidReport = async (req, res, next) => {
                   (details?.refund_amount != null ? ` (refund ₱${Number(details.refund_amount).toFixed(2)})` : '')
                 : 'Full void';
             return [
-                o.order_number, formatShortDateTime(o.created_at), o.cashier_name,
+                o.order_number, o.transaction_number, formatShortDateTime(o.created_at), o.cashier_name,
                 o.voided_by_name || '—', o.voided_at ? formatShortDateTime(o.voided_at) : '—',
                 `₱${Number(o.total).toFixed(2)}`,
                 detailText
@@ -501,6 +507,10 @@ const exportVoidReport = async (req, res, next) => {
             filename:    'PharmaTrack_Void_Report',
             columns:     VOID_COLUMNS,
             rows,
+            // The sum of the voided Totals, on a row labelled "Overall Total"
+            totalsRow:   orders.length
+                ? ['Overall Total', '', '', '', '', '', `\u20b1${(orders.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0) / 100).toFixed(2)}`, '']
+                : null,
             periodLabel: buildPeriodLabel(start_date, end_date)
         });
     } catch (err) { next(err); }

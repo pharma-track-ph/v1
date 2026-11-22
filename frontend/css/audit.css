@@ -49,20 +49,12 @@
 
 .audit-toolbar .search-wrap {
     position: relative;
-    flex: 1;
-    min-width: 200px;
+    flex: 1 1 140px;      /* the ONLY item that gives way when the row is tight */
+    min-width: 120px;
 }
 
-.audit-toolbar .search-wrap input { padding-left: 36px; }
-
-.audit-toolbar .search-wrap .search-icon {
-    position: absolute;
-    left: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--secondary);
-    pointer-events: none;
-}
+/* Everything else in the row keeps its own width */
+.audit-toolbar > :not(.search-wrap) { flex-shrink: 0; }
 
 /* Action type badges */
 .action-badge {

@@ -133,6 +133,7 @@ async function initializeDatabase() {
         // Verify database connectivity and permissions
         await connection.query('SELECT 1');
         await connection.query(`SET time_zone = '${DB_TIMEZONE}'`);
+        await require('../utils/schemaCheck').warnIfMigrationMissing(connection);
         console.log(`${envLabel} ✅ Database permissions verified`);
 
         // For production, verify critical tables exist BEFORE initialization

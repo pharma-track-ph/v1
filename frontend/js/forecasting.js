@@ -652,7 +652,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         pattern.peakSeason = describePeak(pattern, history);   // real dates of the busiest week
         renderPatternInsights(pattern, mape);
         renderForecastChart(history, predictions, components.fitted);
-        renderPredictionsGrid(predictions);
+        renderPredictionsGrid(predictions, dailyContext(history, predictions, components.fitted));
         renderRecommendation(predictions, product);
         renderComponentsTable(history, components);
     }
@@ -724,7 +724,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             : `Peak: ${units} ${unitWord} in ${tied.length} weeks, most recently ${latest}`;
     }
 
-    function renderPredictionsGrid(predictions) {
+    function renderPredictionsGrid(predictions, dayCtx = null) {
         const maxFcst = Math.max(...predictions.map(p => p.forecast), 1);
 
         const rows = predictions.map((p, i) => {
@@ -734,8 +734,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else if (p.forecast >= maxFcst * 0.7) {
                 tagClass = 'warning'; tagText = 'High Demand';
             }
-            return { week: i + 1, forecast: p.forecast, lower: p.lowerBound, upper: p.upperBound, tagClass, tagText };
+            return { week: i + 1, label: dayCtx ? forecastWeekLabel(dayCtx, i) : null, forecast: p.forecast, lower: p.lowerBound, upper: p.upperBound, tagClass, tagText };
         });
+        // The first row is what is LEFT of this week: the forecast starts today, not on the next Monday
+        const rest = restOfThisWeek(dayCtx);
+        if (rest) rows.unshift({ week: 0, label: rest.label, forecast: rest.forecast, lower: rest.lower, upper: rest.upper, tagClass: 'good', tagText: 'Normal' });
 
         renderPaginatedTable({
             tbodyId:      'predictions-tbody',
@@ -744,7 +747,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pageSize:     10,
             rowRenderer:  r => `
                 <tr>
-                    <td class="fw-600">Week ${r.week}</td>
+                    <td class="fw-600">${r.label || 'Week ' + r.week}</td>
                     <td class="fw-700">${r.forecast} <span class="text-muted" style="font-weight:400">units</span></td>
                     <td>${r.lower}–${r.upper} units</td>
                     <td><span class="pred-tag ${r.tagClass}">${r.tagText}</span></td>
@@ -816,6 +819,154 @@ document.addEventListener('DOMContentLoaded', async () => {
         return Math.min(52, Math.max(26, periods * 2));
     }
 
+    // ─── Day-level view ─────────────────────────────────────────────────
+    // The forecasting method works in WEEKS. The chart shows DAYS: each week's forecast is shared out over its days by the
+    // product's usual day-of-week pattern (the last 12 weeks of real daily sales). Daily values are therefore ESTIMATES.
+    const DAY_MS   = 86400000;
+    const utcMs    = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+    const isoOfMs  = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const manilaTodayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const dowOf    = (ms) => (new Date(ms).getUTCDay() + 6) % 7;                 // Monday = 0 ... Sunday = 6
+    const mdText   = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const longDay  = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+    // What the daily chart and the weekly table share (null when the server sent no daily data)
+    function dailyContext(history, predictions, fitted) {
+        const fd = lastForecastData;
+        if (!history.length || !predictions.length) return null;
+        const todayMs = utcMs(fd?.today || manilaTodayIso());                                              // TODAY, as the server (Manila) sees it
+
+        const sums = Array(7).fill(0);
+        for (const d of (fd?.daily || [])) {
+            const age = (todayMs - utcMs(d.date)) / DAY_MS;
+            if (age >= 0 && age < 84) sums[dowOf(utcMs(d.date))] += d.qty;
+        }
+        const total = sums.reduce((a, b) => a + b, 0);
+        const share = total > 0 ? sums.map(s => s / total) : Array(7).fill(1 / 7);
+
+        const fitByWeek = new Map();
+        history.forEach((h, i) => { if (h.week_start && fitted && fitted[i] != null) fitByWeek.set(h.week_start, Number(fitted[i])); });
+
+        const thisMonday = todayMs - dowOf(todayMs) * DAY_MS;
+        const curFit     = fitByWeek.has(isoOfMs(thisMonday)) ? fitByWeek.get(isoOfMs(thisMonday)) : predictions[0].forecast;
+        const halfWidth  = (predictions[0].upperBound - predictions[0].lowerBound) / 2;
+        return { todayMs, share, fitByWeek, thisMonday, curFit, halfWidth, dailyMap: new Map((fd?.daily || []).map(d => [d.date, d.qty])), hasDaily: Array.isArray(fd?.daily) };
+    }
+
+    // Share `total` whole units over the days, in proportion to `weights` (the days always add up to exactly `total`)
+    function splitWhole(total, weights) {
+        const sum = weights.reduce((a, b) => a + b, 0) || 1;
+        const raw = weights.map(w => total * w / sum);
+        const out = raw.map(Math.floor);
+        const left = total - out.reduce((a, b) => a + b, 0);
+        raw.map((v, i) => ({ i, r: v - out[i] })).sort((a, b) => (b.r - a.r) || (a.i - b.i)).slice(0, left).forEach(o => { out[o.i]++; });
+        return out;
+    }
+    const dayName = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+    // WHOLE units for the days from `fromMs` to the Sunday of the week that starts on `mondayMs`
+    function plan(c, mondayMs, fromMs, forecastRaw, lowerRaw, upperRaw) {
+        const msList = [];
+        for (let ms = fromMs; ms <= mondayMs + 6 * DAY_MS; ms += DAY_MS) msList.push(ms);
+        const weights  = msList.map(ms => c.share[dowOf(ms)]);
+        const w        = weights.reduce((a, b) => a + b, 0);                  // the part of a whole week these days make up
+        const forecast = Math.round(forecastRaw * w);
+        const lower    = Math.min(forecast, Math.max(0, Math.round(lowerRaw * w)));
+        const upper    = Math.max(forecast, Math.round(upperRaw * w));
+        // Each day gets its own whole-unit range: its share of the week's forecast, lower bound and upper bound
+        const fc = splitWhole(forecast, weights), lo = splitWhole(lower, weights), hi = splitWhole(upper, weights);
+        return {
+            forecast, lower, upper,
+            days: msList.map((ms, i) => ({ ms, units: fc[i], lo: Math.min(lo[i], fc[i]), hi: Math.max(hi[i], fc[i]) }))
+        };
+    }
+
+    // The forecast for what is LEFT of this week: the forecast starts today, not on the next Monday
+    function restOfThisWeek(c) {
+        if (!c) return null;
+        const p = plan(c, c.thisMonday, c.todayMs, c.curFit, Math.max(0, c.curFit - c.halfWidth), c.curFit + c.halfWidth);
+        return { label: `Rest of this week (${mdText(c.todayMs)} - ${mdText(c.thisMonday + 6 * DAY_MS)})`, ...p };
+    }
+
+    // k = 0 is the first FULL forecast week (the Monday after this week)
+    function weekDayPlan(c, k, pred) {
+        const monday = c.thisMonday + 7 * (k + 1) * DAY_MS;
+        return plan(c, monday, monday, pred.forecast, pred.lowerBound, pred.upperBound);
+    }
+
+    // k = 0 is the first FULL forecast week (the Monday after this week)
+    function forecastWeekLabel(c, k) {
+        const monday = c.thisMonday + 7 * (k + 1) * DAY_MS;
+        return `${mdText(monday)} - ${mdText(monday + 6 * DAY_MS)}`;
+    }
+
+    // ─── What the hover says about one date ───
+
+    // ONE row per DAY for the whole graph: Actual Sales (what happened), Forecast (whole units a day) and the Confidence Range.
+    // The chart lines AND the hover both read these rows, so they can never disagree.
+    function dailySeries(c, displayHistory, predictions) {
+        const nHist = displayHistory.length, totalWeeks = nHist + predictions.length;
+        const firstMonday = displayHistory[0].week_start ? utcMs(displayHistory[0].week_start) : c.thisMonday - (nHist - 1) * 7 * DAY_MS;
+        const rest = restOfThisWeek(c);
+        const rows = [];
+        for (let w = 0; w < totalWeeks; w++) {
+            const monday   = firstMonday + w * 7 * DAY_MS;
+            const weekText = `${mdText(monday)} - ${mdText(monday + 6 * DAY_MS)}`;
+            const thisWeek = w === nHist - 1;
+            let whole = null, ahead = null;
+            if (w < nHist) {                                               // a week that has started: what the method had guessed for it
+                const fit = thisWeek ? c.curFit : c.fitByWeek.get(isoOfMs(monday));
+                whole = fit == null ? null : plan(c, monday, monday, fit, fit, fit);
+            } else {
+                ahead = weekDayPlan(c, w - nHist, predictions[w - nHist]);
+            }
+            for (let d = 0; d < 7; d++) {
+                const ms  = monday + d * DAY_MS;
+                const row = { ms, thisWeek, isToday: ms === c.todayMs, fcLabel: `Week of ${weekText}`,
+                              actual: null, weekActual: null, fc: null, lo: null, hi: null, weekFc: null, weekLo: null, weekHi: null };
+                if (ms <= c.todayMs && c.hasDaily) row.actual = c.dailyMap.get(isoOfMs(ms)) ?? 0;
+                if (w < nHist) {
+                    row.weekActual = displayHistory[w].total_qty;
+                    if (thisWeek && ms >= c.todayMs) {                      // from today: the rest of this week
+                        const rd = rest.days.find(x => x.ms === ms);
+                        Object.assign(row, { fc: rd.units, lo: rd.lo, hi: rd.hi, weekFc: rest.forecast, weekLo: rest.lower, weekHi: rest.upper, fcLabel: rest.label });
+                    } else if (whole) {
+                        Object.assign(row, { fc: whole.days[d].units, weekFc: whole.forecast });
+                    }
+                } else {
+                    const x = ahead.days[d];
+                    Object.assign(row, { fc: x.units, lo: x.lo, hi: x.hi, weekFc: ahead.forecast, weekLo: ahead.lower, weekHi: ahead.upper });
+                }
+                rows.push(row);
+            }
+        }
+        return { rows, firstMonday, axisMax: firstMonday + totalWeeks * 7 * DAY_MS };
+    }
+
+    // What the hover says about one day (the same three names, in the same colors, as the legend above the chart)
+    function dayStory(row) {
+        const unit    = (n) => `${n} ${n === 1 ? 'unit' : 'units'}`;
+        const rangeOf = (lo, hi) => (lo === hi ? unit(lo) : `${lo}–${hi} units`);
+        const lines   = [];
+        if (row.actual != null || row.weekActual != null) {
+            lines.push('\u{1F7E6} Actual Sales');
+            if (row.isToday) lines.push(`  Today so far: ${unit(row.actual ?? 0)}`);
+            else if (row.actual != null) lines.push(`  This day: ${unit(row.actual)}`);
+            lines.push(`  ${row.thisWeek ? 'This week so far' : row.fcLabel}: ${unit(row.weekActual)}`);
+        }
+        if (row.fc != null) {
+            lines.push('\u{1F7E5} Forecast');
+            lines.push(`  ${row.fcLabel}: ${unit(row.weekFc)}`);
+        }
+        if (row.lo != null) {
+            lines.push('\u{1F7E8} Confidence Range');
+            lines.push(`  ${row.fcLabel.replace(/ \(.*\)$/, '')}: ${rangeOf(row.weekLo, row.weekHi)}`);
+        }
+        return { ms: row.ms, lines };
+    }
+
+    // The weekly chart: ONE Forecast line (the weeks already past, this week, and the weeks ahead). The Confidence Range
+    // starts THIS week. Hovering this week or a forecast week lists its days in whole units.
     function renderForecastChart(history, predictions, fitted) {
         const ctx = document.getElementById('forecast-chart')?.getContext('2d');
         if (!ctx) return;
@@ -827,22 +978,58 @@ document.addEventListener('DOMContentLoaded', async () => {
         const displayHistory = history.slice(trimStart);
         const displayFitted  = (fitted || []).slice(trimStart, history.length);
 
-        const histLabels = displayHistory.map(h => h.week_label);
-        const predLabels = predictions.map((_, i) => `Week +${i + 1} (forecast)`);
-        const allLabels  = [...histLabels, ...predLabels];
+        // The days of this week and of each forecast week, shared out in WHOLE units (see dailyContext)
+        const dayCtx     = dailyContext(history, predictions, fitted);
+        // ─── A real DATE axis ───
+        // A week's total sits in the middle of its week; the Forecast line and the Confidence Range run from TODAY to the
+        // very END of the last forecast week, so they fill the whole width of the graph.
+        if (!dayCtx) return;
+        const nHist       = displayHistory.length;
+        const firstMonday = displayHistory[0].week_start ? utcMs(displayHistory[0].week_start) : dayCtx.thisMonday - (nHist - 1) * 7 * DAY_MS;
+        const midWeek     = (k) => firstMonday + k * 7 * DAY_MS + 3.5 * DAY_MS;              // k = the week's place (0 = first week shown)
+        const totalWeeks  = nHist + predictions.length;
+        const axisMax     = firstMonday + totalWeeks * 7 * DAY_MS;                           // the end of the last forecast week
+        const todayMid    = dayCtx.todayMs + DAY_MS / 2;
 
-        const actualData  = [...displayHistory.map(h => h.total_qty), ...Array(predictions.length).fill(null)];
-        const fittedData  = [...displayFitted, ...Array(predictions.length).fill(null)];
+        // One point per DAY: the dot sits on the day the sales happened, and the line falls back to zero after it
+        const series = dailySeries(dayCtx, displayHistory, predictions);
+        const rows   = series.rows, mid = (r) => r.ms + DAY_MS / 2;
+        const actualData = dayCtx.hasDaily
+            ? rows.filter(r => r.actual != null).map(r => ({ x: mid(r), y: r.actual }))
+            : displayHistory.map((h, k) => ({ x: midWeek(k), y: h.total_qty }));       // no daily records: the weekly totals
 
         // Bridge: connect last actual point to first forecast
+        // ONE Forecast line: the weekly method's guess for the weeks already past, then this week and the weeks ahead
+        // ONE Forecast line, WEEKLY: the method's guess for each week already past (in the middle of that week), then from
+        // TODAY the weeks ahead, all the way to the end of the last forecast week. Whole units.
         const forecastData = [
-            ...Array(displayHistory.length - 1).fill(null),
-            displayHistory[displayHistory.length - 1].total_qty,
-            ...predictions.map(p => p.forecast)
+            ...displayFitted.slice(0, nHist - 1).map((v, k) => (v == null ? null : { x: midWeek(k), y: Math.round(v) })).filter(Boolean),
+            { x: todayMid, y: Math.round(dayCtx.curFit) },
+            ...predictions.map((p, k) => ({ x: midWeek(nHist + k), y: p.forecast })),
+            { x: axisMax, y: predictions[predictions.length - 1].forecast }
         ];
 
-        const upperData = [...Array(displayHistory.length).fill(null), ...predictions.map(p => p.upperBound)];
-        const lowerData = [...Array(displayHistory.length).fill(null), ...predictions.map(p => p.lowerBound)];
+        // The Confidence Range starts THIS week (the one that contains today), not next Monday
+        const curRange  = { lo: Math.max(0, Math.round(dayCtx.curFit - dayCtx.halfWidth)), hi: Math.round(dayCtx.curFit + dayCtx.halfWidth) };
+        const lastPred  = predictions[predictions.length - 1];
+        const upperData = [{ x: todayMid, y: curRange.hi }, ...predictions.map((p, k) => ({ x: midWeek(nHist + k), y: p.upperBound })), { x: axisMax, y: lastPred.upperBound }];
+        const lowerData = [{ x: todayMid, y: curRange.lo }, ...predictions.map((p, k) => ({ x: midWeek(nHist + k), y: p.lowerBound })), { x: axisMax, y: lastPred.lowerBound }];
+
+        // The day under the cursor: the line stays WEEKLY, but moving the mouse along it picks an actual date
+        let hoverX = null;
+        const dayHoverPlugin = {
+            id: 'dayHover',
+            beforeEvent(chart, args) { hoverX = (args.event && args.event.type !== 'mouseout') ? args.event.x : null; }
+        };
+        if (typeof Chart !== 'undefined' && Chart.Tooltip && Chart.Tooltip.positioners && !Chart.Tooltip.positioners.mouse) {
+            Chart.Tooltip.positioners.mouse = (items, pos) => ({ x: pos.x, y: pos.y });   // the box follows the cursor, so it updates day by day
+        }
+        // The date under the cursor comes straight from the date axis
+        const dayUnder = (item) => {
+            const raw  = hoverX == null ? item.parsed.x : item.chart.scales.x.getValueForPixel(hoverX);
+            const dayN = Math.min(totalWeeks * 7 - 1, Math.max(0, Math.floor((raw - firstMonday) / DAY_MS)));
+            return dayStory(rows[dayN]);
+        };
 
         // A light vertical "TODAY" marker at the historical/forecast boundary
         const todayMarkerPlugin = {
@@ -853,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const yScale = chart.scales.y;
                 const idx = displayHistory.length - 1;
                 if (idx < 0) return;
-                const x = xScale.getPixelForValue(idx);
+                const x = xScale.getPixelForValue(todayMid);
                 const c = chart.ctx;
                 c.save();
                 c.beginPath();
@@ -875,7 +1062,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         forecastChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: allLabels,
                 datasets: [
                     {
                         label: 'Actual Sales',
@@ -883,31 +1069,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                         borderColor: '#0d6efd',
                         backgroundColor: 'rgba(13,110,253,0.1)',
                         borderWidth: 2.5,
-                        pointRadius: 4,
+                        pointRadius: (pt) => (pt.raw && pt.raw.y > 0 ? 4 : 0),      // a dot only on the days that had sales
                         pointBackgroundColor: '#0d6efd',
                         fill: true,
-                        tension: 0.3,
+                        tension: 0,                                                  // straight segments: a peak stays on its day
                         spanGaps: false
                     },
                     {
-                        label: 'Predicted',
-                        data: fittedData,
-                        borderColor: '#198754',
-                        borderWidth: 1.5,
-                        borderDash: [5, 5],
-                        pointRadius: 2,
-                        fill: false,
-                        tension: 0.3,
-                        spanGaps: false
-                    },
-                    {
-                        label: 'Forecast (predicted)',
+                        label: 'Forecast',
                         data: forecastData,
                         borderColor: '#dc3545',
                         borderWidth: 3,
                         borderDash: [8, 4],
-                        pointRadius: 6,
-                        pointStyle: 'triangle',
+                        // small dots for the weeks already past, triangles for this week and the weeks ahead (none on the end edge)
+                        pointRadius: (pt) => (!pt.raw || pt.raw.x >= axisMax ? 0 : (pt.raw.x >= dayCtx.todayMs ? 6 : 2)),
+                        pointStyle: (pt) => (pt.raw && pt.raw.x >= dayCtx.todayMs ? 'triangle' : 'circle'),
                         pointBackgroundColor: '#dc3545',
                         fill: false,
                         tension: 0,
@@ -936,55 +1112,42 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 ]
             },
-            plugins: [todayMarkerPlugin],
+            plugins: [todayMarkerPlugin, dayHoverPlugin],
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 // Reserves room above the plot area specifically for the "TODAY"...
                 layout: { padding: { top: 22 } },
-                interaction: { intersect: false, mode: 'index' },
+                interaction: { intersect: false, mode: 'nearest', axis: 'x' },
                 plugins: {
                     legend: {
                         display: false  // we use custom legend HTML above the chart
                     },
                     tooltip: {
+                        position: 'mouse',                    // follows the cursor, so the day under it is shown
+                        displayColors: false,
+                        filter: (item, idx) => idx === 0,     // one box, with the whole story of that day in it
                         callbacks: {
-                            title: items => items[0].label,
-                            label: item => {
-                                if (item.raw === null || item.raw === undefined) return '';
-                                const label = item.dataset.label;
-                                const val   = item.raw;
-                                if (label === 'Upper Range' || label === 'Lower Range') return '';
-                                return `  ${label}: ${val} units`;
-                            },
-                            afterBody: items => {
-                                const forecastItem = items.find(i => i.dataset.label === 'Forecast (predicted)');
-                                if (forecastItem && forecastItem.raw !== null) {
-                                    const idx = forecastItem.dataIndex - displayHistory.length;
-                                    if (idx >= 0 && idx < predictions.length) {
-                                        const p = predictions[idx];
-                                        return [`  Expected range: ${p.lowerBound}–${p.upperBound} units`];
-                                    }
-                                }
-                                return [];
-                            }
+                            title: items => longDay(dayUnder(items[0]).ms),
+                            label: item => dayUnder(item).lines
                         }
                     },
                     annotation: undefined
                 },
                 scales: {
                     x: {
+                        type: 'linear',
+                        min: firstMonday,
+                        max: axisMax,
+                        // a tick on the Monday of each week (or of every few weeks when there are many)
+                        afterBuildTicks: (axis) => {
+                            const step = Math.max(1, Math.ceil(totalWeeks / 9));
+                            axis.ticks = Array.from({ length: Math.ceil(totalWeeks / step) }, (_, n) => ({ value: firstMonday + n * step * 7 * DAY_MS }));
+                        },
                         ticks: {
                             maxRotation: 45,
-                            // Chart.js thins these out on its own once there...
-                            autoSkip: true,
-                            maxTicksLimit: 10,
                             font: { size: 10 },
-                            callback: function(val) {
-                                // Concise on the axis...
-                                const label = this.getLabelForValue(val);
-                                return label.replace(/^Week of /, '');
-                            }
+                            callback: (v) => new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
                         },
                         grid: { color: 'rgba(0,0,0,0.05)' }
                     },
@@ -1061,6 +1224,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         renderPage();
+
+        // Column widths (shared rule, tableLayout.js): measured from ALL the rows, so Prev/Next never moves a column
+        const table = tbody.closest('table');
+        if (table && typeof TableLayout !== 'undefined') {
+            table._tlRows = () => rows.map(rowRenderer).join('');
+            if (!table._tl) table._tl = TableLayout.attach(table, { rowsHtml: () => table._tlRows() });
+            table._tl.refresh();
+        }
     }
 
     // COMPARE ALL METHODS - Each method only ever forecasts as far as ITS OWN...

@@ -3,24 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Cashier, admin, and super_admin can access POS
     if (!Auth.requireAuth(['cashier', 'admin', 'super_admin'])) return;
 
-    // State - VAT / Senior-PWD preview math Same arithmetic as backend/utils/vat.js
-    function vatLine(grossCents, taxExempt, seniorPwd) {
-        const gross = Math.round(grossCents);
-
-        if (!taxExempt && !seniorPwd) {
-            const net = Math.round(gross * 100 / 112);
-            return { gross, discount: 0, vat: gross - net, vatableNet: net, exempt: 0 };
-        }
-        if (!taxExempt && seniorPwd) {
-            const pay = Math.round(gross * 5 / 7);       // gross / 1.12 * 0.8
-            return { gross, discount: gross - pay, vat: 0, vatableNet: 0, exempt: pay };
-        }
-        if (taxExempt && !seniorPwd) {
-            return { gross, discount: 0, vat: 0, vatableNet: 0, exempt: gross };
-        }
-        const pay = Math.round(gross * 4 / 5);         // tax-exempt brand: only the 20%
-        return { gross, discount: gross - pay, vat: 0, vatableNet: 0, exempt: pay };
-    }
+    // The cart's VAT / Senior-PWD math is the SHARED module (js/money.js): the same code the server runs, so the
+    // total shown here is the total that is stored.
 
     const cart = {
         items:            [],    // Array of { product, quantity }
@@ -75,23 +59,18 @@ document.addEventListener('DOMContentLoaded', () => {
             saveCartToStorage();
         },
 
-        // Totals are worked out per cart line in whole centavos
+        // Totals come from the shared receipt math: ONE computation for the whole cart, in whole centavos
         _calc() {
-            const t = { gross: 0, discount: 0, vat: 0, vatableNet: 0, exempt: 0 };
-            this.items.forEach(i => {
-                const gross = Math.round(Number(i.product.price) * 100) * i.quantity;
-                const r = vatLine(gross, Number(i.product.is_tax_exempt) === 1, this.discountEnabled || i.seniorPwd === true);
-                t.gross      += r.gross;
-                t.discount   += r.discount;
-                t.vat        += r.vat;
-                t.vatableNet += r.vatableNet;
-                t.exempt     += r.exempt;
-            });
-            return t;
+            const lines = this.items.map(i => ({
+                grossCents: Money.toCents(i.product.price) * i.quantity,
+                taxExempt:  Number(i.product.is_tax_exempt) === 1,
+                scpwd:      this.discountEnabled || i.seniorPwd === true
+            }));
+            return Money.computeReceipt(lines);
         },
-        get subtotal()  { return this._calc().gross / 100; },
-        get discount()  { return this._calc().discount / 100; },
-        get total()     { const t = this._calc(); return Math.max(0, (t.gross - t.discount) / 100); },
+        get subtotal()  { return this._calc().subtotal / 100; },
+        get discount()  { return this._calc().totalDeduction / 100; },
+        get total()     { return Math.max(0, this._calc().totalDue / 100); },
         get vatAmount() { return this._calc().vat / 100; },
         get change()    { return this.amountTendered - this.total; },
         get isEmpty()   { return !this.items.length; },
@@ -168,8 +147,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const productGrid     = document.getElementById('product-grid');
     const posSearchBar    = document.getElementById('pos-search-bar');
     const searchInput     = document.getElementById('pos-search');
-    const barcodeRow      = document.getElementById('barcode-input-row');
-    const barcodeInput    = document.getElementById('barcode-input');
     const cartItemsEl     = document.getElementById('cart-items');
     const cartCountEl     = document.getElementById('cart-count');
     const subtotalEl      = document.getElementById('cart-subtotal');
@@ -183,6 +160,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const CATEGORY_STORAGE_KEY = 'pharmatrack_pos_category';
     const categoryFilterEl      = document.getElementById('pos-category-filter');
     const knownCategories      = new Set();
+
+    // The product list and the id of the latest reload: declared HERE, above the "Boot" lines, because loading starts there
+    let allProducts = [];
+    let loadTicket  = 0;
     let   categoryFilter        = '';
     try { categoryFilter = sessionStorage.getItem(CATEGORY_STORAGE_KEY) || ''; } catch (e) { /* no storage: starts on All */ }
     const checkoutBtn     = document.getElementById('btn-checkout');
@@ -459,26 +440,40 @@ document.addEventListener('DOMContentLoaded', () => {
         loadCashSession();
     });
 
-    // Load all available products - Every card here represents one product *family*
-    let allProducts = [];
-
-    async function loadPOSProducts(query = '') {
-        const params = query ? `?q=${encodeURIComponent(query)}` : '';
-        const data   = await OfflineAPI.get(`/pos/products${params}`);
-        if (!data?.success) return;
+    // The POS keeps the WHOLE product list and searches it right here in the browser, so typing sends no requests, and the
+    // dropdown and the cards use ONE matcher (below) and can never disagree. Every card here represents one product *family*.
+    async function loadPOSProducts() {
+        const mine = ++loadTicket;
+        const data = await OfflineAPI.get('/pos/products');
+        if (mine !== loadTicket || !data?.success) return;      // a newer reload exists: this answer is stale
 
         allProducts = data.data;
         refreshCategoryOptions();
         renderProductGrid(visibleProducts());
     }
 
-    // Category filter - A dropdown after the Scan Barcode button.
+    // ONE matcher for the cards and the dropdown: the name, generic name, a batch number or the barcode CONTAINS what was typed
+    function matchProduct(p, term) {
+        const q = String(term || '').trim().toLowerCase();
+        if (!q) return true;
+        return [p.name, p.generic_name, p.barcode, ...(p.batch_numbers || [])]
+            .some(v => String(v ?? '').toLowerCase().includes(q));
+    }
+
+    // Keep the list fresh: coming back to this tab, Inventory changing products in another tab of this browser, and every minute.
+    // (Opening or reloading this page always fetches it again; so do a sale, a sync and opening the register.)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadPOSProducts(); });
+    if (typeof ProductsChanged !== 'undefined') ProductsChanged.listen(() => loadPOSProducts());
+    setInterval(() => { if (document.visibilityState === 'visible') loadPOSProducts(); }, 60000);
+
+    // Category filter - A dropdown after the search box.
     const categoryTokens = (value) => String(value ?? '').split('|').map(s => s.trim()).filter(Boolean);
 
     function visibleProducts() {
-        if (!categoryFilter) return allProducts;
+        let list = allProducts.filter(p => matchProduct(p, searchInput ? searchInput.value : ''));
+        if (!categoryFilter) return list;
         const want = categoryFilter.toLowerCase();
-        return allProducts.filter(p => categoryTokens(p.category).some(c => c.toLowerCase() === want));
+        return list.filter(p => categoryTokens(p.category).some(c => c.toLowerCase() === want));
     }
 
     function saveCategoryFilter() {
@@ -545,7 +540,6 @@ document.addEventListener('DOMContentLoaded', () => {
             cartPanel?.classList.add('hidden');
             // Nothing to search or scan for until a register session is open
             posSearchBar?.classList.add('hidden');
-            barcodeRow?.classList.remove('active');
         }
     }
 
@@ -553,36 +547,44 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-open-register')?.addEventListener('click', () => {
         const input = document.getElementById('open-register-amount');
         if (input) input.value = '';
-        Modal.open('open-register-modal');
-        setTimeout(() => input?.focus(), 50);
+        Modal.open('open-register-modal', { focus: '#open-register-amount' });
     });
 
-    // Quick-cash buttons (Open Register modal) - Each button ADDS its amount...
-    const openRegisterAmountInput = document.getElementById('open-register-amount');
+    // Quick-cash buttons: each button ADDS its amount to the box, and Clear empties it. Open Register AND Close Register use this.
+    function bindQuickCash(rootId, inputId, clearId) {
+        const box = document.getElementById(inputId);
+        if (!box) return;
 
-    document.querySelectorAll('#open-register-quick-cash .quick-cash-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (!openRegisterAmountInput) return;
-            const add     = parseFloat(btn.dataset.amount) || 0;
-            const current = parseFloat(openRegisterAmountInput.value);
-            const base    = (isNaN(current) || current < 0) ? 0 : current;
-            const result  = Math.round(base * 100 + add * 100) / 100;
+        document.querySelectorAll(`#${rootId} .quick-cash-btn`).forEach(btn => {
+            btn.addEventListener('click', () => {
+                const add     = parseFloat(btn.dataset.amount) || 0;
+                const current = parseFloat(box.value);
+                const base    = (isNaN(current) || current < 0) ? 0 : current;
+                const result  = Math.round(base * 100 + add * 100) / 100;
 
-            if (result > 99999999.99) {
-                Toast.show('That amount is too large.', 'warning');
-                return;
-            }
+                if (result > 99999999.99) {
+                    Toast.show('That amount is too large.', 'warning');
+                    return;
+                }
 
-            openRegisterAmountInput.value = String(result);
+                box.value = String(result);
+                box.dispatchEvent(new Event('input', { bubbles: true }));   // e.g. Close Register works out the variance from this
+            });
         });
-    });
 
-    document.getElementById('open-register-clear')?.addEventListener('click', () => {
-        if (!openRegisterAmountInput) return;
-        openRegisterAmountInput.value = '';
-    });
+        document.getElementById(clearId)?.addEventListener('click', () => {
+            box.value = '';
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }
 
-    document.getElementById('btn-confirm-open-register')?.addEventListener('click', async () => {
+    const openRegisterAmountInput = document.getElementById('open-register-amount');
+    bindQuickCash('open-register-quick-cash',  'open-register-amount', 'open-register-clear');
+    bindQuickCash('close-register-quick-cash', 'close-register-actual', 'close-register-clear');
+    bindQuickCash('cash-in-quick-cash',  'cash-in-amount',  'cash-in-clear');
+    bindQuickCash('cash-out-quick-cash', 'cash-out-amount', 'cash-out-clear');
+
+    const confirmOpenRegister = Inputs.once(async () => {
         const btn    = document.getElementById('btn-confirm-open-register');
         const amount = parseFloat(document.getElementById('open-register-amount')?.value);
 
@@ -612,8 +614,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.disabled = true;
                 const result = await API.post('/pos/cash-session/open', {
                     opening_cash: amount,
-                    manager_email: creds.email,
-                    manager_password: creds.password
+                    manager_id_number: creds.idNumber
                 });
                 btn.disabled = false;
 
@@ -646,6 +647,17 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
+    document.getElementById('btn-confirm-open-register')?.addEventListener('click', confirmOpenRegister);
+
+    // The cash boxes of the register windows: numbers only, the up/down arrows step by ₱1, and Enter confirms (a second Enter
+    // while it is working is ignored). Cash In and Cash Out: Enter in Amount moves to Reason, Enter in Reason confirms.
+    ['open-register-amount', 'close-register-actual', 'cash-in-amount', 'cash-out-amount'].forEach(id => {
+        Inputs.numberField(document.getElementById(id), { min: 0, integer: false, step: 1, emptyOk: true });
+    });
+    Inputs.enterChain([document.getElementById('open-register-amount')],  () => document.getElementById('btn-confirm-open-register')?.click());
+    Inputs.enterChain([document.getElementById('close-register-actual')], () => document.getElementById('btn-confirm-close-register')?.click());
+    Inputs.enterChain([document.getElementById('cash-in-amount'),  document.getElementById('cash-in-reason')],  () => document.getElementById('btn-confirm-cash-in')?.click());
+    Inputs.enterChain([document.getElementById('cash-out-amount'), document.getElementById('cash-out-reason')], () => document.getElementById('btn-confirm-cash-out')?.click());
 
     // Cash In
     document.getElementById('btn-cash-in')?.addEventListener('click', () => {
@@ -654,9 +666,8 @@ document.addEventListener('DOMContentLoaded', () => {
         Modal.open('cash-in-modal');
     });
 
-    document.getElementById('btn-confirm-cash-in')?.addEventListener('click', () => {
-        handleCashMovement('CASH_IN');
-    });
+    const confirmCashIn = Inputs.once(() => handleCashMovement('CASH_IN'));
+    document.getElementById('btn-confirm-cash-in')?.addEventListener('click', confirmCashIn);
 
     // Cash Out
     document.getElementById('btn-cash-out')?.addEventListener('click', () => {
@@ -665,9 +676,8 @@ document.addEventListener('DOMContentLoaded', () => {
         Modal.open('cash-out-modal');
     });
 
-    document.getElementById('btn-confirm-cash-out')?.addEventListener('click', () => {
-        handleCashMovement('CASH_OUT');
-    });
+    const confirmCashOut = Inputs.once(() => handleCashMovement('CASH_OUT'));
+    document.getElementById('btn-confirm-cash-out')?.addEventListener('click', confirmCashOut);
 
     async function handleCashMovement(type) {
         const isIn        = type === 'CASH_IN';
@@ -711,8 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 confirmBtn.disabled = true;
                 const result = await API.post(endpoint, {
                     amount, reason,
-                    manager_email: creds.email,
-                    manager_password: creds.password
+                    manager_id_number: creds.idNumber
                 });
                 confirmBtn.disabled = false;
 
@@ -778,8 +787,7 @@ document.addEventListener('DOMContentLoaded', () => {
         varianceEl.textContent = '';
         varianceEl.className = 'close-reg-variance';
 
-        Modal.open('close-register-modal');
-        setTimeout(() => actualInput.focus(), 50);
+        Modal.open('close-register-modal', { focus: '#close-register-actual' });
     });
 
     // Live variance preview as the cashier types the actual counted cash
@@ -802,7 +810,7 @@ document.addEventListener('DOMContentLoaded', () => {
         varianceEl.className = `close-reg-variance ${cls}`;
     });
 
-    document.getElementById('btn-confirm-close-register')?.addEventListener('click', async () => {
+    const confirmCloseRegister = Inputs.once(async () => {
         const btn    = document.getElementById('btn-confirm-close-register');
         const actual = parseFloat(document.getElementById('close-register-actual')?.value);
 
@@ -836,8 +844,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.disabled = true;
                 const result = await API.post('/pos/cash-session/close', {
                     actual_cash: actual,
-                    manager_email: creds.email,
-                    manager_password: creds.password
+                    manager_id_number: creds.idNumber
                 });
                 btn.disabled = false;
 
@@ -870,17 +877,23 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
+    document.getElementById('btn-confirm-close-register')?.addEventListener('click', confirmCloseRegister);
 
-    // Product search
-    searchInput?.addEventListener('input', debounce(() => {
-        loadPOSProducts(searchInput.value.trim());
-    }, 280));
+    // Product search: it filters the list already loaded in the browser (no request, so no waiting either)
+    searchInput?.addEventListener('input', () => renderProductGrid(visibleProducts()));
 
-    // Suggestions read from whatever `allProducts` currently holds
+    // Suggestions read from whatever `allProducts` currently holds. They match the product NAME or its BARCODE.
+    // Arrow to a suggestion and press Enter (or click it): the product goes straight into the cart.
     SearchSuggest.attach(searchInput, {
         getItems:    () => allProducts,
         getLabel:    p => p.name,
-        getSubLabel: p => `${Fmt.currency(p.price)} · Stock: ${p.stock_quantity}`
+        matchItem:   matchProduct,        // the SAME matcher the cards use
+        getSubLabel: p => `${Fmt.currency(p.price)} · Stock: ${p.stock_quantity}`,
+        onSelect:    (p) => {
+            addToCart(p, 1);
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));   // closes the list and shows every product again
+        }
     });
 
     // Render product cards - No status tags (expired/low-stock/near-expiry)
@@ -943,17 +956,31 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span>Cart is empty</span>
                 </div>`;
         } else {
-            cartItemsEl.innerHTML = cart.items.map(item => `
+            // Each ticked row shows what IT saves (its VAT exemption + its 20%), nudged by at most a cent so that the rows
+            // add up exactly to the receipt's total deduction (the receipt-level amount is the authority)
+            const spLines  = cart.items.map(i => ({
+                grossCents: Money.toCents(i.product.price) * i.quantity,
+                taxExempt:  Number(i.product.is_tax_exempt) === 1,
+                scpwd:      cart.discountEnabled || i.seniorPwd === true
+            }));
+            const spTotal  = Money.computeReceipt(spLines).totalDeduction;
+            const spOwn    = spLines.map(l => (l.scpwd ? Money.computeReceipt([l]).totalDeduction : 0));
+            const spShares = spTotal > 0 ? Money.allocate(spTotal, spOwn) : spOwn.map(() => 0);
+            cartItemsEl.innerHTML = cart.items.map((item, idx) => `
                 <div class="cart-item">
                     <div class="cart-item-info">
                         <div class="cart-item-name">${escHtml(item.product.name)}</div>
                         <div class="cart-item-price">${Fmt.currency(item.product.price)} each</div>
-                        <label class="cart-item-sp${(cart.discountEnabled || item.seniorPwd) ? ' active' : ''}${cart.discountEnabled ? ' locked' : ''}"
-                               title="${cart.discountEnabled ? 'Applied to every item by the 20% OFF toggle' : 'Apply the Senior/PWD 20% discount to this item only'}">
-                            <input type="checkbox" class="sp-checkbox" data-id="${item.product.id}"
-                                   ${(cart.discountEnabled || item.seniorPwd) ? 'checked' : ''} ${cart.discountEnabled ? 'disabled' : ''}>
-                            Senior/PWD 20%
-                        </label>
+                        <div class="cart-item-sp-row">
+                            <label class="cart-item-sp${(cart.discountEnabled || item.seniorPwd) ? ' active' : ''}${cart.discountEnabled ? ' locked' : ''}"
+                                   title="${cart.discountEnabled ? 'Applied to every item by the 20% OFF toggle' : 'Apply the Senior/PWD 20% discount to this item only'}">
+                                <input type="checkbox" class="sp-checkbox" data-id="${item.product.id}"
+                                       ${(cart.discountEnabled || item.seniorPwd) ? 'checked' : ''} ${cart.discountEnabled ? 'disabled' : ''}>
+                                Senior/PWD 20%
+                            </label>
+                            ${spLines[idx].scpwd ? `<span class="cart-item-save" title="Amount lessened on this item (VAT exemption + 20% discount)">−${Fmt.currency(spShares[idx] / 100)}</span>` : ''}
+                            ${spLines[idx].taxExempt ? '<span class="cart-item-taxex">Tax Exempt</span>' : ''}
+                        </div>
                     </div>
                     <div class="cart-item-controls">
                         <button class="qty-btn" data-action="dec" data-id="${item.product.id}">−</button>
@@ -1036,6 +1063,37 @@ document.addEventListener('DOMContentLoaded', () => {
         changeEl.style.color = change >= 0 ? 'var(--success)' : 'var(--danger)';
     }
 
+    // Amount Paid quick add (it opens upward). Each tap ADDS its amount, like the Open Register window; Clear empties the box.
+    const quickPay = document.getElementById('quick-pay');
+    if (tenderedInput && quickPay) {
+        const openQuickPay  = () => { quickPay.hidden = false; };
+        const closeQuickPay = () => { quickPay.hidden = true; };
+        const setTendered   = (value) => {
+            tenderedInput.value = value;
+            tenderedInput.dispatchEvent(new Event('input', { bubbles: true }));   // the cart works out Change from this
+        };
+
+        tenderedInput.addEventListener('focus', openQuickPay);
+        tenderedInput.addEventListener('click', openQuickPay);
+        tenderedInput.addEventListener('blur', closeQuickPay);
+        tenderedInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQuickPay(); });
+
+        // Tapping a button must not take the cursor out of the box, or the list would close on the first tap
+        quickPay.addEventListener('mousedown', (e) => e.preventDefault());
+
+        quickPay.querySelectorAll('.quick-cash-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const add     = parseFloat(btn.dataset.amount) || 0;
+                const current = parseFloat(tenderedInput.value);
+                const base    = (isNaN(current) || current < 0) ? 0 : current;
+                const result  = Math.round(base * 100 + add * 100) / 100;
+                if (result > 99999999.99) { Toast.show('That amount is too large.', 'warning'); return; }
+                setTendered(String(result));
+            });
+        });
+        document.getElementById('quick-pay-clear')?.addEventListener('click', () => setTendered(''));
+    }
+
     // Payment method buttons
     document.querySelectorAll('.pay-method-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1046,237 +1104,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Simulated Barcode Scanner
-    document.getElementById('btn-barcode-scan')?.addEventListener('click', () => {
-        barcodeRow?.classList.add('active');
-        barcodeInput?.focus();
-    });
+    // Barcodes: ONE search box finds a product by name OR barcode (the server matches both, and the suggestion list shows the
+    // product's name). Enter on an exact barcode adds that product to the cart; a real (USB) scanner works from anywhere.
+    const BARCODE_SHAPE = /^[A-Za-z0-9._-]{4,}$/;
 
-    // Quantity to add per typed/scanned barcode
-    const barcodeQtyInput = document.getElementById('barcode-scan-qty');
-
-    function getBarcodeScanQty() {
-        const val = parseInt(barcodeQtyInput?.value);
-        return (!val || val < 1) ? 1 : val;
-    }
-
-    document.getElementById('barcode-qty-dec')?.addEventListener('click', () => {
-        if (!barcodeQtyInput) return;
-        barcodeQtyInput.value = Math.max(1, getBarcodeScanQty() - 1);
-    });
-    document.getElementById('barcode-qty-inc')?.addEventListener('click', () => {
-        if (!barcodeQtyInput) return;
-        barcodeQtyInput.value = getBarcodeScanQty() + 1;
-    });
-    barcodeQtyInput?.addEventListener('input', () => {
-        if (barcodeQtyInput.value !== '' && getBarcodeScanQty() < 1) barcodeQtyInput.value = 1;
-    });
-    // Typing/adjusting the quantity shouldn't fall through to the barcode input's...
-    barcodeQtyInput?.addEventListener('keydown', (e) => e.stopPropagation());
-
-    barcodeInput?.addEventListener('keydown', async (e) => {
-        if (e.key === 'Enter') {
-            const code = barcodeInput.value.trim();
-            if (!code) return;
-
-            const qty  = getBarcodeScanQty();
-            const data = await OfflineAPI.get(`/pos/products?barcode=${encodeURIComponent(code)}`);
-
-            if (data?.success && data.data.length) {
-                addToCart(data.data[0], qty);
-                barcodeInput.value = '';
-            } else {
-                Toast.show(data?.message || `Barcode "${code}" not found.`, 'warning');
-            }
-
-            barcodeInput.value = '';
-        }
-
-        if (e.key === 'Escape') {
-            barcodeRow?.classList.remove('active');
-        }
-    });
-
-    // Camera Scanner (real camera, phone/laptop/desktop) Uses ZXing
-    let zxingControls = null;
-
-    // Quantity-per-scan stepper (camera modal).
-    const cameraQtyInput = document.getElementById('camera-scan-qty');
-    const cameraFeedback = document.getElementById('camera-scan-feedback');
-
-    function getCameraScanQty() {
-        const val = parseInt(cameraQtyInput?.value);
-        return (!val || val < 1) ? 1 : val;
-    }
-
-    document.getElementById('camera-qty-dec')?.addEventListener('click', () => {
-        if (!cameraQtyInput) return;
-        cameraQtyInput.value = Math.max(1, getCameraScanQty() - 1);
-    });
-    document.getElementById('camera-qty-inc')?.addEventListener('click', () => {
-        if (!cameraQtyInput) return;
-        cameraQtyInput.value = getCameraScanQty() + 1;
-    });
-    cameraQtyInput?.addEventListener('input', () => {
-        if (cameraQtyInput.value !== '' && getCameraScanQty() < 1) cameraQtyInput.value = 1;
-    });
-
-    document.getElementById('btn-camera-scan')?.addEventListener('click', openCameraScanner);
-    document.getElementById('btn-camera-done')?.addEventListener('click', closeCameraScanner);
-    document.getElementById('btn-camera-close')?.addEventListener('click', closeCameraScanner);
-
-    // Only Done/✕ close this now
-
-    async function openCameraScanner() {
-        console.log('[Camera Scanner] Opening... ZXingBrowser loaded?', typeof ZXingBrowser !== 'undefined');
-
-        if (typeof ZXingBrowser === 'undefined') {
-            Toast.show('Camera scanner failed to load. Check your internet connection.', 'error');
-            console.error('[Camera Scanner] ZXingBrowser is undefined — the CDN script did not load.');
-            return;
-        }
-
-        Modal.open('camera-scan-modal');
-        const videoEl = document.getElementById('camera-scan-video');
-
-        // Fresh state for this scanning session
-        if (cameraQtyInput) cameraQtyInput.value = 1;
-        if (cameraFeedback) { cameraFeedback.textContent = ''; cameraFeedback.className = 'camera-scan-feedback'; }
-
-        // Explicitly telling ZXing which formats to look for, plus TRY_HARDER
-        let hints = null;
-        if (typeof ZXing !== 'undefined' && ZXing.DecodeHintType && ZXing.BarcodeFormat) {
-            hints = new Map();
-            hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
-                ZXing.BarcodeFormat.CODE_128,
-                ZXing.BarcodeFormat.EAN_13,
-                ZXing.BarcodeFormat.EAN_8,
-                ZXing.BarcodeFormat.UPC_A,
-                ZXing.BarcodeFormat.UPC_E
-            ]);
-            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-            console.log('[Camera Scanner] Hints configured with explicit formats + TRY_HARDER:', hints);
-        } else {
-            console.warn('[Camera Scanner] ZXing core library (window.ZXing) not found — falling back to default detection with no format hints. This was likely the actual bug.');
-        }
-
-        const reader = new ZXingBrowser.BrowserMultiFormatReader(hints);
-        console.log('[Camera Scanner] Reader created:', reader);
-
-        let frameCount = 0;
-
-        // Scan confirmation (fixes false-positive misreads) ZXing decodes continuously
-        const REQUIRED_CONSECUTIVE_MATCHES = 2;
-        const SCAN_COOLDOWN_MS             = 1200;
-        let lastDecodedText     = null;
-        let consecutiveMatches  = 0;
-        let scanLocked          = false;
-        let cooldownTimer       = null;
-
-        function resetScanState() {
-            lastDecodedText    = null;
-            consecutiveMatches = 0;
-            scanLocked         = false;
-        }
-
-        function handleDecodeResult(result, err) {
-            frameCount++;
-            if (result) {
-                if (scanLocked) return; // in cooldown after a confirmed scan
-
-                const text = result.getText();
-                if (text === lastDecodedText) {
-                    consecutiveMatches++;
-                } else {
-                    lastDecodedText    = text;
-                    consecutiveMatches = 1;
-                }
-
-                console.log(`[Camera Scanner] Candidate "${text}" — ${consecutiveMatches}/${REQUIRED_CONSECUTIVE_MATCHES} consecutive matches`);
-
-                if (consecutiveMatches >= REQUIRED_CONSECUTIVE_MATCHES) {
-                    scanLocked = true;
-                    console.log('[Camera Scanner] CONFIRMED:', text);
-                    clearTimeout(cooldownTimer);
-                    handleScannedCode(text);
-                    // Give the person a beat to move to the next product before...
-                    cooldownTimer = setTimeout(resetScanState, SCAN_COOLDOWN_MS);
-                }
-            } else if (err && frameCount % 30 === 0) {
-                // ZXing calls this back on EVERY frame, even when nothing is found
-                console.log('[Camera Scanner] Still scanning, no code found yet. Attempt #' + frameCount, err?.name || err);
-            }
-        }
-
-        try {
-            // facingMode: 'environment' is a soft preference, not a hard requirement
-            zxingControls = await reader.decodeFromConstraints(
-                { video: { facingMode: 'environment' } },
-                videoEl,
-                handleDecodeResult
-            );
-            console.log('[Camera Scanner] Camera stream started successfully. Controls:', zxingControls);
-            console.log('[Camera Scanner] Video element readyState:', videoEl.readyState, '| dimensions:', videoEl.videoWidth, 'x', videoEl.videoHeight);
-        } catch (err) {
-            console.error('[Camera Scanner] FAILED to start camera:', err);
-            Toast.show('Could not access camera: ' + (err?.message || 'permission denied.'), 'error');
-            closeCameraScanner();
-            return;
-        }
-
-        // If more than one camera is available...
-        try {
-            const devices = await ZXingBrowser.BrowserCodeReader.listVideoInputDevices();
-            const selectWrap = document.getElementById('camera-select-wrap');
-            const select     = document.getElementById('camera-device-select');
-            if (devices.length > 1 && selectWrap && select) {
-                select.innerHTML = devices.map(d => `<option value="${d.deviceId}">${escHtml(d.label || 'Camera')}</option>`).join('');
-                selectWrap.classList.remove('hidden');
-                select.onchange = async () => {
-                    if (zxingControls) { zxingControls.stop(); }
-                    // Reset scan-confirmation state for the newly selected camera
-                    lastDecodedText    = null;
-                    consecutiveMatches = 0;
-                    scanLocked         = false;
-                    const newReader = new ZXingBrowser.BrowserMultiFormatReader(hints);
-                    zxingControls = await newReader.decodeFromVideoDevice(select.value, videoEl, handleDecodeResult);
-                };
-            } else if (selectWrap) {
-                selectWrap.classList.add('hidden');
-            }
-        } catch (err) {
-            // Device enumeration failing isn't fatal
-        }
-    }
-
-    function closeCameraScanner() {
-        if (zxingControls) {
-            zxingControls.stop();  // releases the camera so it doesn't stay on
-            zxingControls = null;
-        }
-        document.getElementById('camera-select-wrap')?.classList.add('hidden');
-        Modal.close('camera-scan-modal');
-    }
-
-    // Camera stays open after a successful scan - no closeCameraScanner() call here
-    async function handleScannedCode(code) {
-        const qty  = getCameraScanQty();
+    // Adds the product with this barcode to the cart. Returns { added: true } or { added: false, message }.
+    async function addByBarcode(code) {
         const data = await OfflineAPI.get(`/pos/products?barcode=${encodeURIComponent(code)}`);
-
         if (data?.success && data.data.length) {
-            const product = data.data[0];
-            const added   = addToCart(product, qty);
-            if (added && cameraFeedback) {
-                cameraFeedback.textContent = `Added ${product.name} ×${qty}`;
-                cameraFeedback.className   = 'camera-scan-feedback success';
-            }
-        } else {
-            Toast.show(data?.message || `Barcode "${code}" not found.`, 'warning');
-            if (cameraFeedback) {
-                cameraFeedback.textContent = data?.message || `Barcode "${code}" not found.`;
-                cameraFeedback.className   = 'camera-scan-feedback error';
-            }
+            addToCart(data.data[0], 1);
+            return { added: true };
         }
+        return { added: false, message: data?.message || `Barcode "${code}" not found.` };
+    }
+
+    // Typed by hand: Enter on an exact barcode adds it. Anything else (a name, part of a number) is just the search.
+    searchInput?.addEventListener('keydown', async (e) => {
+        if (e.key !== 'Enter') return;
+        const code = searchInput.value.trim();
+        if (!BARCODE_SHAPE.test(code)) return;
+        const result = await addByBarcode(code);
+        if (result.added) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));   // shows every product again and closes the list
+        }
+    });
+
+    // A USB (keyboard-style) scanner works from anywhere on this page, whatever box has the cursor.
+    // The scan is handed to the same code that handles an exact barcode typed in the search box.
+    if (typeof BarcodeScanner !== 'undefined') {
+        BarcodeScanner.listen(async (raw) => {
+            if (document.querySelector('.modal-overlay.active')) return;   // a window is open: leave the scan alone
+            const g      = BarcodeScanner.parseGs1(raw);
+            const result = await addByBarcode(g?.gtin || raw);
+            if (!result.added) Toast.show(result.message, 'warning');
+        });
     }
 
     // Clear cart
@@ -1443,8 +1305,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const result = await OfflineAPI.post('/pos/void', {
                     order_id: order.id,
-                    manager_email: creds.email,
-                    manager_password: creds.password
+                    manager_id_number: creds.idNumber
                 });
 
                 if (result?.offline) {
@@ -1494,6 +1355,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const PartialVoid = {
         order: null,
         qty:   new Map(),   // order_items.id -> quantity to void
+        pick:  new Map(),   // order_items.id -> what the Qty box shows before Remove is pressed
 
         ensureModal() {
             if (document.getElementById('partial-void-modal')) return;
@@ -1524,9 +1386,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const id   = parseInt(btn.dataset.id);
                 const item = (this.order?.items || []).find(i => i.id === id);
                 if (!item) return;
-                const current = this.qty.get(id) || 0;
-                if (btn.classList.contains('pv-plus'))  this.qty.set(id, Math.min(item.quantity, current + 1));
-                if (btn.classList.contains('pv-minus')) this.qty.set(id, Math.max(0, current - 1));
+                if (btn.classList.contains('pv-remove')) {
+                    // an item sold once comes out whole; an item sold several times removes the quantity in its Qty box
+                    const box  = document.querySelector(`#partial-void-body .pv-qty-input[data-id="${id}"]`);
+                    const pick = item.quantity > 1 ? (parseInt(box?.value, 10) || 1) : 1;
+                    this.qty.set(id, Math.min(item.quantity, Math.max(1, pick)));
+                }
+                if (btn.classList.contains('pv-undo')) this.qty.set(id, 0);
                 this.render();
             });
         },
@@ -1535,6 +1401,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.ensureModal();
             this.order = order;
             this.qty   = new Map();
+            this.pick  = new Map();
             document.getElementById('partial-void-title').textContent = `Partial Void - ${order.order_number}`;
             this.render();
             Modal.open('partial-void-modal');
@@ -1544,6 +1411,7 @@ document.addEventListener('DOMContentLoaded', () => {
             Modal.close('partial-void-modal');
             this.order = null;
             this.qty   = new Map();
+            this.pick  = new Map();
         },
 
         // Live numbers for the summary, worked out with the same VAT/Senior-PWD math...
@@ -1556,18 +1424,16 @@ document.addEventListener('DOMContentLoaded', () => {
             items.forEach(i => {
                 const key = `${i.product_name}|${Number(i.is_tax_exempt) ? 1 : 0}`;
                 const g = groups.get(key) || { taxExempt: Number(i.is_tax_exempt) === 1, discounted: false, keptGross: 0 };
-                if (Math.round(Number(i.discount_amount || 0) * 100) > 0) g.discounted = true;
+                // the stored per-item flag decides; items from before the flag existed fall back to their discount
+                if (i.is_scpwd === 1 || i.is_scpwd === true || ((i.is_scpwd === null || i.is_scpwd === undefined) && Math.round(Number(i.discount_amount || 0) * 100) > 0)) g.discounted = true;
                 g.keptGross += Math.round(Number(i.unit_price) * 100) * (i.quantity - (this.qty.get(i.id) || 0));
                 groups.set(key, g);
             });
 
-            let newTotalCents = 0;
-            groups.forEach(g => {
-                if (g.keptGross > 0) {
-                    const r = vatLine(g.keptGross, g.taxExempt, g.discounted);
-                    newTotalCents += r.gross - r.discount;
-                }
-            });
+            // The replacement receipt is computed ONCE from the whole kept cart (the same math the server runs)
+            const keptItems = [];
+            groups.forEach(g => { if (g.keptGross > 0) keptItems.push({ grossCents: g.keptGross, taxExempt: g.taxExempt, scpwd: g.discounted }); });
+            const newTotalCents = keptItems.length ? Money.computeReceipt(keptItems).totalDue : 0;
 
             const refundCents = Math.max(0, Math.round(Number(this.order.total) * 100) - newTotalCents);
             return { soldUnits, voidUnits, newTotalCents, refundCents, valid: voidUnits >= 1 && voidUnits < soldUnits };
@@ -1596,20 +1462,26 @@ document.addEventListener('DOMContentLoaded', () => {
             const rows = items.map(i => {
                 const v = this.qty.get(i.id) || 0;
                 const batch = nameCount.get(i.product_name) > 1 && i.batch_number ? ` <span class="pv-batch">(batch ${escHtml(i.batch_number)})</span>` : '';
+                const chosen = Math.min(i.quantity, Math.max(1, this.pick.get(i.id) || 1));
+                // A number box on EVERY row. Sold once: fixed at 1 with no arrows. Sold more than once: 1 up to what was sold, with arrows.
+                const qtyBox = i.quantity > 1
+                    ? `<input type="number" class="pv-qty-input" data-id="${i.id}" min="1" max="${i.quantity}" step="1" value="${chosen}" inputmode="numeric" aria-label="Quantity to remove, 1 to ${i.quantity}">`
+                    : `<input type="text" class="pv-qty-input pv-qty-fixed" data-id="${i.id}" value="1" readonly tabindex="-1" aria-label="Quantity to remove: 1">`;
+                const action = v > 0
+                    ? `<button type="button" class="pv-undo" data-id="${i.id}">Undo</button>`
+                    : `<label class="pv-qty-label">Qty ${qtyBox}</label><button type="button" class="pv-remove" data-id="${i.id}">Remove</button>`;
                 return `
                 <div class="pv-row${v > 0 ? ' selected' : ''}">
-                    <div class="pv-name">${escHtml(i.product_name)}${batch}
+                    <div class="pv-name"><span class="pv-title">${escHtml(i.product_name)}</span>${batch}
                         <div class="pv-meta">${Fmt.currency(i.unit_price)} each &middot; sold ${i.quantity}</div>
+                        ${v > 0 ? `<div class="pv-removed">Removed: ${v} of ${i.quantity}</div>` : ''}
+                        <div class="pv-limit" data-id="${i.id}" role="status" aria-live="polite"></div>
                     </div>
-                    <div class="pv-stepper">
-                        <button type="button" class="pv-minus" data-id="${i.id}" ${v <= 0 ? 'disabled' : ''}>-</button>
-                        <span class="pv-qty">${v}</span>
-                        <button type="button" class="pv-plus" data-id="${i.id}" ${v >= i.quantity ? 'disabled' : ''}>+</button>
-                    </div>
+                    <div class="pv-actions">${action}</div>
                 </div>`;
             }).join('');
 
-            let note = 'Use + to choose how many of each item to void.';
+            let note = 'Press Remove on each item you want to take out of the sale.';
             if (s.voidUnits >= s.soldUnits && s.voidUnits > 0) note = 'That voids the whole sale. Use "Void This Transaction" for that instead.';
             else if (s.voidUnits > 0) note = 'The original receipt is voided and a new receipt is issued for the rest.';
 
@@ -1622,6 +1494,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="pv-summary-row"><span>New receipt total</span><strong>${Fmt.currency(s.newTotalCents / 100)}</strong></div>
                     <div class="pv-note">${note}</div>
                 </div>`;
+
+            // Each Qty box (rows sold more than once): whole numbers only, 1 up to the quantity sold, with arrows and ArrowUp/ArrowDown.
+            // Typed or pasted values are clamped, and going over the maximum shows a short message under the box (no pop-up).
+            body.querySelectorAll('.pv-qty-input:not(.pv-qty-fixed)').forEach(inp => {
+                const rowId = parseInt(inp.dataset.id, 10);
+                const max   = parseInt(inp.max, 10);
+                const msg   = body.querySelector(`.pv-limit[data-id="${rowId}"]`);
+                Inputs.numberField(inp, {
+                    min: 1, max, integer: true,
+                    onLimit:  (m) => { if (msg) msg.textContent = `Only ${m} ${m === 1 ? 'was' : 'were'} sold on this line.`; },
+                    onChange: (n) => { this.pick.set(rowId, n); if (msg && n < max) msg.textContent = ''; }
+                });
+            });
 
             const confirmBtn = document.getElementById('btn-confirm-partial-void');
             if (confirmBtn) confirmBtn.disabled = !s.valid;
@@ -1671,8 +1556,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (isCashier) {
                     const creds = await ManagerApprovalDialog.show(promptMessage);
                     if (!creds) return;   // cancelled
-                    body.manager_email    = creds.email;
-                    body.manager_password = creds.password;
+                    body.manager_id_number = creds.idNumber;
                 }
 
                 const result = await OfflineAPI.post('/pos/partial-void', body);
@@ -1744,6 +1628,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // The same facts as the plain-text summary above
         const money = (v) => Fmt.currency(v);
+
+        // The Subtotal-to-Change block, in the receipt's own layout (shared module)
+        const tenderedCents = Money.toCents(tendered);
+        const cartCalc      = cart._calc();
+        const confirmLines  = Money.totalsLines({ ...cartCalc, tendered: tenderedCents, change: tenderedCents - cartCalc.totalDue });
+        // The very same rows, laid out as the grey summary box (Subtotal, dashed line, TOTAL AMOUNT DUE, Cash Tendered, Change Due)
+        const totalsHtml = Money.totalsRows({ ...cartCalc, tendered: tenderedCents, change: tenderedCents - cartCalc.totalDue })
+            .map(x => (x.kind === 'rule'
+                ? '<div class="dlg-rule"></div>'
+                : `<div class="dlg-total-row${x.kind === 'grand' ? ' dlg-grand' : ''}${x.kind === 'change' ? ' dlg-change' : ''}"><span>${escHtml(x.label)}</span><span>${escHtml(x.value)}</span></div>`))
+            .join('');
         const itemRows = cart.items.map(i => {
             const senior = cart.discountEnabled || i.seniorPwd === true;
             return `<div class="dlg-item">
@@ -1759,17 +1654,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="dlg-label">${escHtml(String(cart.paymentMethod).toUpperCase())}</div>
             </div>
             <div class="dlg-items">${itemRows}</div>
-            <div class="dlg-totals">
-                <div class="dlg-total-row"><span>Subtotal</span><span>${money(cart.subtotal)}</span></div>
-                ${cart.discount > 0 ? `<div class="dlg-total-row"><span>Discount</span><span>- ${money(cart.discount)}</span></div>` : ''}
-                <div class="dlg-total-row"><span>VAT (12%) included</span><span>${money(cart.vatAmount)}</span></div>
-                <div class="dlg-total-row"><span>Tendered</span><span>${money(tendered)}</span></div>
-                <div class="dlg-total-row dlg-change"><span>Change</span><span>${money(tendered - cart.total)}</span></div>
-            </div>`;
+            <div class="dlg-totals">${totalsHtml}</div>`;
 
         const confirmed = await ConfirmDialog.show({
             title:       'Confirm Checkout',
-            message:     summary,
+            message:     confirmLines.join('\n'),
             html:        checkoutHtml,
             confirmText: 'Confirm & Checkout',
             danger:      false
@@ -1863,6 +1752,10 @@ document.addEventListener('DOMContentLoaded', () => {
         receiptBody.innerHTML = Receipt.build(receipt);
 
         Modal.open('receipt-modal');
+
+        // The receipt prints by itself: there is no Print button in this window. (A normal browser still shows its own print
+        // window; for fully silent printing see the kiosk-printing note.) Reprints from Reports keep their Print button.
+        setTimeout(() => Receipt.printCurrent(), 150);
     }
 
     // AI Suggestion (Mock Prototype) - AI medicine suggestions are now handled...
@@ -1876,6 +1769,5 @@ function escHtml(str) {
 }
 
 function debounce(fn, ms) {
-    let timer;
-    return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+    return Inputs.debounce(fn, ms);     // the shared helper in main.js
 }

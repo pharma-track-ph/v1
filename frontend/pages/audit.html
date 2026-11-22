@@ -90,7 +90,6 @@
             <!-- Toolbar -->
             <div class="audit-toolbar">
                 <div class="search-wrap">
-                    <span class="search-icon">🔍</span>
                     <input type="text" id="audit-search" class="form-control"
                            placeholder="Search by user, action, or entity…">
                 </div>
@@ -114,10 +113,6 @@
                 <input type="date" id="filter-date" class="form-control" style="width:auto" title="Filter by date">
                 <button class="btn btn-light" id="btn-clear-filters">Clear</button>
                 <button class="btn btn-primary" id="btn-refresh">Refresh</button>
-            </div>
-
-            <!-- Export button - moved down to sit between the toolbar... -->
-            <div class="page-header" style="justify-content:flex-end;margin-bottom:12px">
                 <div class="export-dropdown" id="export-dropdown">
                     <button class="btn btn-outline" id="btn-export-toggle">Export ▾</button>
                     <div class="export-menu hidden" id="export-menu">
@@ -160,6 +155,7 @@
 <div id="toast-container" class="toast-container"></div>
 <script src="../js/passwordToggle.js"></script>
 <script src="../js/main.js"></script>
+<script src="../js/tableLayout.js"></script>
 <script src="../js/audit.js"></script>
 </body>
 </html>

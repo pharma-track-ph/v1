@@ -1,80 +1,87 @@
 /* Backup & Restore page styles */
 
-.backup-schedule-card {
-    padding: 18px 20px;
-    margin-bottom: 20px;
+/* ONE container. On a wide screen its five sections sit in one row, split by thin lines. */
+.backup-panel {
+    display:               grid;
+    grid-template-columns: 1.15fr 0.7fr 1.3fr 1.1fr 2fr;
+    align-items:           stretch;   /* every section fills the full height, so the dividing lines are all the same length */
+    padding:               14px 0;
+    margin-bottom:         20px;
 }
 
-.backup-schedule-row {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr 0.8fr;
-    gap: 30px;
-    margin-bottom: 14px;
-    align-items: start;
+.backup-cell {
+    display:        flex;
+    flex-direction: column;
+    gap:            8px;
+    min-width:      0;
+    padding:        0 16px;
 }
 
+.backup-cell + .backup-cell {
+    border-left: 1px solid var(--gray-200);
+}
+
+.backup-box-title {
+    font-size:   0.95rem;
+    font-weight: 700;
+    color:       var(--dark);
+}
+
+.backup-box-text {
+    font-size:   0.85rem;
+    color:       var(--secondary);
+    line-height: 1.5;
+    margin:      0;
+}
 
 .backup-schedule-label {
+    display:   block;
     font-size: 0.75rem;
-    color: var(--secondary);
-    margin-bottom: 8px;
-    min-height: 18px;
+    color:     var(--secondary);
 }
 
-.backup-schedule-value {
-    font-size: 0.95rem;
+.backup-stat-value {
+    font-size:   0.95rem;
     font-weight: 700;
-    color: var(--dark);
-    min-height: 38px;
-    display: flex;
-    align-items: center;
+    color:       var(--dark);
+    line-height: 1.4;
+}
+
+.backup-stat-value.big {
+    font-size:   1.5rem;
+    line-height: 1.2;
 }
 
 .backup-schedule-edit {
-    display: flex;
-    gap: 8px;
+    display:     flex;
+    gap:         8px;
     align-items: center;
-    min-height: 38px;
+    flex-wrap:   wrap;
 }
 
-.backup-now-cell {
-    align-self: center;
-    display: flex;
-}
-
-.backup-schedule-note {
-    font-size: 0.8rem;
-    color: var(--secondary);
+.backup-hint {
+    font-size:   0.8rem;
+    color:       var(--secondary);
     line-height: 1.5;
-    padding-top: 12px;
-    border-top: 1px solid var(--gray-200);
-    margin: 0;
+    margin:      0;
+    min-height:  1.1em;
 }
 
-/* Backup type pill (manual / scheduled / pre-restore safety) */
-
-.backup-type-badge {
-    display: inline-block;
-    padding: 2px 10px;
-    border-radius: 50px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    white-space: nowrap;
+/* From and To side by side, each with its label above the box */
+.backup-date-fields {
+    display:               grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap:                   10px;
 }
 
-.backup-type-badge.manual {
-    background: var(--primary-light);
-    color: var(--primary-dark);
-}
+.backup-date-fields label         { margin-bottom: 4px; }
+.backup-date-fields .form-control { width: 100%; }
 
-.backup-type-badge.scheduled {
-    background: var(--success-light);
-    color: var(--success);
-}
-
-.backup-type-badge.pre-restore-safety {
-    background: var(--warning-light);
-    color: #92400e;
+.backup-date-actions {
+    display:     flex;
+    align-items: center;
+    gap:         10px;
+    flex-wrap:   wrap;
 }
 
 .action-cell {
@@ -89,45 +96,45 @@
     white-space: nowrap;
 }
 
-/* Responsive */
+/* Narrower than a wide monitor: three sections on the first line, two on the second (still inside the same container) */
+@media (max-width: 1349px) {
+    .backup-panel {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        row-gap:               14px;
+    }
+
+    .backup-cell:nth-child(4) { border-left: none; }
+    .backup-cell:nth-child(5) { grid-column: span 2; }
+
+    .backup-cell:nth-child(n+4) {
+        border-top:  1px solid var(--gray-200);
+        padding-top: 14px;
+    }
+}
+
+/* Phones and small windows: one section under another */
 @media (max-width: 768px) {
-    .backup-schedule-card {
-        padding:        14px 14px;
-        margin-bottom:  12px;
+    .backup-panel {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap:               12px;
+        padding:               12px 0;
+        margin-bottom:         12px;
     }
 
-    .backup-schedule-row {
-        grid-template-columns: 1fr 1fr;
-        gap:                   12px;
-        margin-bottom:         0;
+    .backup-cell:nth-child(n) {
+        border-left: none;
     }
 
-    .backup-schedule-row > :first-child {
-        grid-column: 1 / -1;
+    .backup-cell + .backup-cell {
+        border-top:  1px solid var(--gray-200);
+        padding-top: 12px;
     }
 
-    .backup-schedule-edit {
-        flex-wrap: wrap;
-        gap:       6px;
-        min-height: 0;
-    }
+    .backup-cell:nth-child(5) { grid-column: auto; }
 
-    .backup-schedule-value {
-        min-height: 0;
-        font-size:  0.85rem;
-    }
+    .backup-stat-value.big { font-size: 1.25rem; }
 
-    .backup-schedule-label {
-        min-height:    0;
-        margin-bottom: 4px;
-    }
-
-    .backup-now-cell {
-        grid-column: 1 / -1;
-        width:        100%;
-    }
-
-    .backup-now-cell .btn {
+    .backup-cell .btn-primary {
         width:           100%;
         justify-content: center;
     }

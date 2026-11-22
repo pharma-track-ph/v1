@@ -9,6 +9,8 @@ const {
     PageOrientation, TableLayoutType
 } = require('docx');
 
+const TableLayout = require('../../frontend/js/tableLayout.js');   // the ONE column-width rule (also used by the web tables)
+
 // Real logo file, shared by every format below
 const LOGO_PATH = path.resolve(__dirname, '../../frontend/images/pharmatrack-logo.png');
 const LOGO_BUFFER = (() => {
@@ -45,18 +47,22 @@ function columnAligns(columns, rows) {
     });
 }
 
-// Excel column width: wide enough for the heading and for typical values, capped
-function excelColumnWidth(col, i, rows) {
-    const longest = rows.reduce((m, r) => Math.max(m, String(r[i] ?? '').length), 0);
-    const want = Math.max(col.excelWidth || 0, String(col.label).length + 4, Math.min(longest, 42) + 2);
-    return Math.min(Math.max(want, 8), 60);
+// Excel column width: its longest item (heading, widest cell over ALL rows, totals cell) plus the same 2-character gap.
+// A long value keeps its existing cap, so one huge cell can't stretch a column.
+const EXCEL_GAP = 2;
+function excelColumnWidth(col, i, rows, totalsRow) {
+    const widestChars = v => String(v ?? '').split('\n').reduce((m, l) => Math.max(m, l.length), 0);
+    const heading = Math.ceil(widestChars(col.label) * 1.15);                         // the bold heading is a little wider
+    const longest = rows.reduce((m, r) => Math.max(m, Math.min(widestChars(r[i]), 42)), 0);
+    const total   = totalsRow ? Math.ceil(widestChars(totalsRow[i]) * 1.15) : 0;
+    return Math.min(Math.max(heading, longest, total) + EXCEL_GAP, 60);
 }
 
 function formatManilaDateTime() {
     return new Date().toLocaleString('en-PH', {
         timeZone: 'Asia/Manila',
         year: 'numeric', month: 'long', day: 'numeric',
-        hour: '2-digit', minute: '2-digit'
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
     });
 }
 
@@ -100,6 +106,8 @@ async function exportExcel({ res, title, generatedBy, filename, columns, rows, p
     const lastColLetter = String.fromCharCode(64 + Math.min(colCount, 26));
     const colLetter     = n => String.fromCharCode(64 + n);
     const aligns        = columnAligns(columns, rows);   // 'left' for text columns, 'right' for number columns
+    // The shared gap sits at the RIGHT edge of every column but the last: a right-aligned column gets it as an indent
+    const gapIndent      = (colNumber) => (aligns[colNumber - 1] === 'right' && colNumber < columns.length ? EXCEL_GAP : 0);
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
     sheet.getCell('A1').value = 'PharmaTrack';
@@ -130,7 +138,7 @@ async function exportExcel({ res, title, generatedBy, filename, columns, rows, p
         cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
         // Header aligned the same as its own data (text left, numbers right)
-        cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'middle', wrapText: true };
+        cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'middle', wrapText: true, indent: gapIndent(colNumber) };
     });
 
     if (rows.length) {
@@ -138,7 +146,7 @@ async function exportExcel({ res, title, generatedBy, filename, columns, rows, p
             const excelRow = sheet.addRow(row);
             // Text columns left, number columns right. wrapText lets a long value
             excelRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-                cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'top', wrapText: true };
+                cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'top', wrapText: true, indent: gapIndent(colNumber) };
             });
         });
     } else {
@@ -157,11 +165,11 @@ async function exportExcel({ res, title, generatedBy, filename, columns, rows, p
             // Same solid-blue treatment as the header row
             cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
-            cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'middle' };
+            cell.alignment = { horizontal: aligns[colNumber - 1] || 'left', vertical: 'middle', indent: gapIndent(colNumber) };
         });
     }
 
-    sheet.columns.forEach((col, i) => { col.width = excelColumnWidth(columns[i] || {}, i, rows); });
+    sheet.columns.forEach((col, i) => { col.width = excelColumnWidth(columns[i] || {}, i, rows, totalsRow); });
 
     // Generated date/time: directly below the table (and its totals row)
     sheet.addRow([]);
@@ -260,20 +268,29 @@ async function exportPDF({ res, title, generatedBy, filename, columns, rows, per
     // Column widths: each column's pdfWidth is used as a RELATIVE weight and scaled
     const aligns           = columnAligns(columns, rows);   // text left, numbers right
     const pageContentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const weights          = columns.map(c => c.pdfWidth || 70);
-    const weightSum        = weights.reduce((a, b) => a + b, 0);
-    const scale            = weightSum > pageContentWidth
-        ? pageContentWidth / weightSum
-        : Math.min(pageContentWidth / weightSum, 1.5);
-    const colWidths         = weights.map(w => w * scale);
+    // COLUMN WIDTHS (shared rule, tableLayout.js): every column is as wide as its longest item (its heading or its widest cell,
+    // over ALL the rows, measured with the font the PDF really uses), plus the same gap between neighbouring columns; spare page
+    // width is shared equally between the gaps. The same widths are used on every page, header included.
+    const CELL_PAD_X = 3;
+    const pdfText    = v => String(v ?? '').replace('\u20b1', 'PHP ');
+    const measure    = (value, font) => { doc.font(font).fontSize(8); return TableLayout.widestLine(pdfText(value), s => doc.widthOfString(s)); };
+    const content    = TableLayout.measureColumns({
+        columns, rows, totalsRow,
+        headerWidth: c => measure(c.label.replace('\u20b1', 'PHP'), 'Helvetica-Bold'),
+        cellWidth:   v => measure(v, 'Helvetica'),
+        totalsWidth: v => measure(v, 'Helvetica-Bold')
+    });
+    const pdfLayout   = TableLayout.layoutColumns(content, { available: pageContentWidth, pad: CELL_PAD_X * 2, minGap: 8, onTooWide: 'compress' });
+    const colWidths   = pdfLayout.widths;
+    // The shared gap sits at the RIGHT edge of every column but the last, whatever its alignment, so the space between any two
+    // neighbouring columns is the same (a right-aligned number column would otherwise push the gap to its LEFT side).
+    const textWidth   = i => colWidths[i] - CELL_PAD_X * 2 - (i < columns.length - 1 ? pdfLayout.extra : 0);
     const tableWidth        = colWidths.reduce((a, b) => a + b, 0);
     // Centered on the page; the signature block below shares this same...
     const startX            = doc.page.margins.left + Math.max(0, (pageContentWidth - tableWidth) / 2);
 
-    const CELL_PAD_X      = 3;
     const CELL_PAD_Y      = 5;
     const MIN_ROW_HEIGHT  = 18;
-    const pdfText          = v => String(v ?? '').replace('\u20b1', 'PHP ');
     const bottomLimit      = () => doc.page.height - doc.page.margins.bottom - 30;
 
     // The height a row needs: its tallest cell once the text is wrapped...
@@ -281,7 +298,7 @@ async function exportPDF({ res, title, generatedBy, filename, columns, rows, per
         doc.font(font).fontSize(8);
         let tallest = 0;
         cells.forEach((cell, i) => {
-            const h = doc.heightOfString(pdfText(cell), { width: colWidths[i] - CELL_PAD_X * 2, align: aligns[i] });
+            const h = doc.heightOfString(pdfText(cell), { width: textWidth(i), align: aligns[i] });
             if (h > tallest) tallest = h;
         });
         return Math.max(MIN_ROW_HEIGHT, tallest + CELL_PAD_Y * 2);
@@ -295,7 +312,7 @@ async function exportPDF({ res, title, generatedBy, filename, columns, rows, per
         let x = startX;
         labels.forEach((label, i) => {
             // header aligned the same as its own data
-            doc.text(label, x + CELL_PAD_X, y + CELL_PAD_Y + 1, { width: colWidths[i] - CELL_PAD_X * 2, align: aligns[i] });
+            doc.text(label, x + CELL_PAD_X, y + CELL_PAD_Y + 1, { width: textWidth(i), align: aligns[i] });
             x += colWidths[i];
         });
         return y + h;
@@ -315,7 +332,7 @@ async function exportPDF({ res, title, generatedBy, filename, columns, rows, per
         }
         let x = startX;
         row.forEach((cell, i) => {
-            doc.text(pdfText(cell), x + CELL_PAD_X, rowY + CELL_PAD_Y, { width: colWidths[i] - CELL_PAD_X * 2, align: aligns[i] });
+            doc.text(pdfText(cell), x + CELL_PAD_X, rowY + CELL_PAD_Y, { width: textWidth(i), align: aligns[i] });
             x += colWidths[i];
         });
     }
@@ -369,7 +386,8 @@ async function exportPDF({ res, title, generatedBy, filename, columns, rows, per
     const halfWidth  = tableWidth / 2;
     const lineWidth  = Math.min(halfWidth - 20, 220);
     const leftLineX  = startX;
-    const rightLineX = startX + halfWidth;
+    // "Prepared by" sits at the left edge of the table and "Approved by" at the RIGHT part: its line ends at the table's right edge
+    const rightLineX = startX + tableWidth - lineWidth;
 
     doc.fontSize(10).font('Helvetica-Bold').fillColor('#212529');
     doc.text('Prepared by:', leftLineX, y);
@@ -390,11 +408,28 @@ async function exportWord({ res, title, generatedBy, filename, columns, rows, pe
     // Same column rule as Excel and PDF: text left, numbers right
     const aligns     = columnAligns(columns, rows);
     const wordAlign  = i => aligns[i] === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
-    const weightSum  = columns.reduce((s, c) => s + (c.pdfWidth || 70), 0);
-    const cellWidth  = i => ({ size: Math.round(((columns[i].pdfWidth || 70) / weightSum) * 1000) / 10, type: WidthType.PERCENTAGE });
+    // COLUMN WIDTHS (shared rule, tableLayout.js): each column as wide as its longest item over ALL rows (measured in Helvetica 8 pt,
+    // the closest match to the Word text), plus the same gap between neighbours, spare width shared equally. Same on every page.
+    const meter       = new PDFDocument({ size: 'A4' });
+    const wordMeasure = (value, font) => { meter.font(font).fontSize(8); return TableLayout.widestLine(String(value ?? ''), s => meter.widthOfString(s)); };
+    const wordContent = TableLayout.measureColumns({
+        columns, rows, totalsRow,
+        headerWidth: c => wordMeasure(c.label, 'Helvetica-Bold'),
+        cellWidth:   v => wordMeasure(v, 'Helvetica'),
+        totalsWidth: v => wordMeasure(v, 'Helvetica-Bold')
+    });
+    const WORD_PAGE_PT = 648;      // Letter landscape (11 in) minus the 1 in margins, in points
+    const WORD_CELL_PAD = 10.8;   // Word's default 0.075 in cell margin on each side of a cell
+    const wordLayout   = TableLayout.layoutColumns(wordContent, { available: WORD_PAGE_PT, pad: WORD_CELL_PAD, minGap: 8, onTooWide: 'compress' });
+    const wordWidths   = wordLayout.widths.map(w => Math.round(w * 20));
+    const wordTotal    = wordWidths.reduce((a, b) => a + b, 0);
+    const cellWidth    = i => ({ size: wordWidths[i], type: WidthType.DXA });
+    // The shared gap sits at the RIGHT edge of each column but the last (a cell margin), whatever the column's alignment
+    const cellMargin   = i => ({ right: 108 + (i < columns.length - 1 ? Math.round(wordLayout.extra * 20) : 0) });
 
     const headerCells = columns.map((c, i) => new TableCell({
         width: cellWidth(i),
+        margins: cellMargin(i),
         shading: { fill: '0D6EFD' },
         children: [new Paragraph({
             alignment: wordAlign(i),
@@ -406,6 +441,7 @@ async function exportWord({ res, title, generatedBy, filename, columns, rows, pe
         ? rows.map(row => new TableRow({
             children: row.map((value, i) => new TableCell({
                 width: cellWidth(i),
+                margins: cellMargin(i),
                 children: [new Paragraph({
                     alignment: wordAlign(i),
                     children: [new TextRun({ text: String(value ?? ''), size: 16 })]
@@ -426,6 +462,7 @@ async function exportWord({ res, title, generatedBy, filename, columns, rows, pe
         ? [new TableRow({
             children: totalsRow.map((value, i) => new TableCell({
                 width: cellWidth(i),
+                margins: cellMargin(i),
                 // Same blue shading as the header row
                 shading: { fill: '0D6EFD' },
                 children: [new Paragraph({
@@ -505,7 +542,8 @@ async function exportWord({ res, title, generatedBy, filename, columns, rows, pe
                 }),
                 new Paragraph({ text: '' }),
                 new Table({
-                    width: { size: 100, type: WidthType.PERCENTAGE },
+                    width: { size: wordTotal, type: WidthType.DXA },
+                    columnWidths: wordWidths,
                     layout: TableLayoutType.FIXED,
                     rows: [new TableRow({ children: headerCells }), ...dataRows, ...totalsRows]
                 }),

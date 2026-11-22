@@ -10,25 +10,18 @@
 
 .inv-toolbar .search-wrap {
     position:    relative;
-    flex:        1;
-    min-width:   180px;
+    flex:        1 1 140px;      /* the ONLY item that gives way when the row is tight */
+    min-width:   120px;
 }
 
-.inv-toolbar .search-wrap input {
-    padding-left: 36px;
-}
-
-.inv-toolbar .search-wrap .search-icon {
-    position:    absolute;
-    left:        10px;
-    top:         50%;
-    transform:   translateY(-50%);
-    color:       var(--secondary);
-    font-size:   0.9rem;
-    pointer-events: none;
-}
+/* Everything else in the row keeps its own width */
+.inv-toolbar > :not(.search-wrap) { flex-shrink: 0; }
 
 .inv-toolbar select { width: auto; }
+
+/* Shown only when a typed search found more than 100 products */
+.inv-limit-note          { margin: -8px 0 10px 4px; font-size: 0.8rem; color: var(--secondary); }
+.inv-limit-note[hidden]  { display: none; }
 
 .expiry-cell {
     display:     flex;
@@ -69,6 +62,22 @@
 .inventory-table td:nth-child(6) {
     overflow:    visible;
     white-space: normal;
+}
+
+/* The status badge and the red "Expired stock" tag: side by side when there is room; when there is not, they stack and BOTH start at
+   the same left edge (no loose space character between them to push the second one sideways) */
+.status-badges {
+    display:     flex;
+    flex-wrap:   wrap;
+    gap:         4px 6px;
+    align-items: flex-start;
+}
+
+/* global.css gives the red tag a 6px left margin (it used to sit after the badge on one line). That margin is what pushed it 6px to
+   the right whenever it wrapped under the badge. The row's own gap does the spacing now. */
+.status-badges .badge,
+.status-badges .expired-stock-tag {
+    margin-left: 0;
 }
 
 /* Product Name cells stack two lines (name + generic name subtitle) inside one... */

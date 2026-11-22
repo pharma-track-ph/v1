@@ -7,8 +7,6 @@ const BACKEND = path.resolve(__dirname, '..');
 const OUT_DIR = path.resolve(BACKEND, '../frontend/vendor');
 
 const LIBS = [
-    { pkg: '@zxing/library', file: 'umd/index.min.js',               as: 'zxing-library.min.js',  usedBy: 'POS: camera barcode scanner' },
-    { pkg: '@zxing/browser', file: 'umd/zxing-browser.min.js',       as: 'zxing-browser.min.js',  usedBy: 'POS: camera barcode scanner' },
     { pkg: 'jsbarcode',      file: 'dist/JsBarcode.all.min.js',      as: 'JsBarcode.all.min.js',  usedBy: 'Inventory: barcode image' },
     { pkg: 'chart.js',       file: 'dist/chart.umd.js',              as: 'chart.umd.js',          usedBy: 'Dashboard and Forecasting charts' }
 ];

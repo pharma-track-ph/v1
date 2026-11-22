@@ -8,6 +8,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let auditSort     = null; // set once the table's sortable headers are wired up
     let auditPaginate = null; // set once, right alongside auditSort (see loadAuditLogs)
 
+    // Column widths (shared rule, tableLayout.js): measured from ALL loaded logs, so Prev/Next, sorting and filters never move a column
+    let auditLayout = null, shownLogs = [];
+
     // DOM
     const tbody        = document.getElementById('audit-tbody');
     const pagination   = document.getElementById('pagination');
@@ -15,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const actionFilter = document.getElementById('filter-action');
     const entityFilter = document.getElementById('filter-entity');
     const dateFilter   = document.getElementById('filter-date');
+    if (dateFilter) dateFilter.max = Fmt.todayManila();   // no future dates on any calendar
     const clearBtn     = document.getElementById('btn-clear-filters');
     const refreshBtn   = document.getElementById('btn-refresh');
 
@@ -95,6 +99,20 @@ document.addEventListener('DOMContentLoaded', () => {
         allLogs = data.data || [];
         renderStats();
 
+        if (!auditLayout && typeof TableLayout !== 'undefined') {
+            auditLayout = TableLayout.attach(document.getElementById('audit-table'), {
+                // renderTable looks at the FILTERED list, so for the moment of measuring every log counts
+                rowsHtml: () => {
+                    const keep = filteredLogs;
+                    filteredLogs = allLogs;
+                    const html = TableLayout.captureRows(tbody, renderTable, allLogs, shownLogs);
+                    filteredLogs = keep;
+                    return html;
+                }
+            });
+        }
+        auditLayout?.refresh();
+
         // Sorting operates on allLogs ITSELF...
         if (!auditSort) {
             auditSort = TableSort.attach(document.querySelector('#audit-table thead'), {
@@ -123,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Stats bar
     function renderStats() {
-        const today = new Date().toISOString().split('T')[0];
+        const today = Fmt.todayManila();   // Manila's date (the browser's UTC date is a day behind from midnight to 8 AM)
 
         const todayLogs    = allLogs.filter(l => l.created_at?.startsWith(today));
         const loginCount   = todayLogs.filter(l => l.action?.includes('LOGIN')).length;
@@ -192,6 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Render table
     function renderTable(pageItems) {
+        shownLogs = pageItems;
         if (!tbody) return;
 
         if (!filteredLogs.length) {

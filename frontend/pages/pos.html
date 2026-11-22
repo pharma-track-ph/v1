@@ -86,37 +86,14 @@
                 <!-- Hidden entirely while the register is closed -->
                 <div class="pos-search-bar" id="pos-search-bar">
                     <div class="search-input-wrap">
-                        <span class="search-icon">🔍</span>
                         <input type="text" id="pos-search" class="form-control"
-                               placeholder="Search product name…" autocomplete="off">
+                               placeholder="Search product name or barcode…" autocomplete="off">
                     </div>
-                    <button class="btn-barcode" id="btn-barcode-scan">
-                        Type Barcode
-                    </button>
-                    <button class="btn-barcode" id="btn-camera-scan">
-                        Scan Barcode
-                    </button>
                     <!-- Category filter: same row, same height as the search box. -->
                     <select class="pos-category-filter" id="pos-category-filter"
                             aria-label="Filter products by category" title="Filter by category">
                         <option value="">All Categories</option>
                     </select>
-                </div>
-
-                <!-- Barcode scanner simulation row -->
-                <div class="barcode-input-row" id="barcode-input-row">
-                    <input type="text" id="barcode-input"
-                           placeholder="Type Barcode"
-                           autocomplete="off">
-
-                    <!-- Quantity to add per typed/scanned barcode -->
-                    <div class="barcode-qty-stepper" title="Quantity to add">
-                        <button type="button" class="qty-btn" id="barcode-qty-dec">−</button>
-                        <input type="number" id="barcode-scan-qty" value="1" min="1" step="1">
-                        <button type="button" class="qty-btn" id="barcode-qty-inc">+</button>
-                    </div>
-
-                    <button class="btn btn-sm btn-light" onclick="document.getElementById('barcode-input-row').classList.remove('active')">✕</button>
                 </div>
             </div>
 
@@ -170,9 +147,25 @@
                             </div>
                             <div class="form-group" style="margin-bottom:0">
                                 <label class="form-label" style="font-size:0.75rem">Amount Paid (₱)</label>
-                                <input type="number" id="amount-tendered" class="form-control"
-                                       placeholder="0.00" min="0" step="0.01"
-                                       style="height:36px;font-size:0.875rem">
+                                <div class="amount-paid-wrap">
+                                    <!-- Quick add: opens UPWARD, so it never covers the totals, Change or Checkout. Each tap ADDS, like Open Register. -->
+                                    <div class="quick-pay" id="quick-pay" hidden>
+                                        <div class="quick-pay-grid">
+                                            <button type="button" class="quick-cash-btn" data-amount="5">+₱5</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="10">+₱10</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="20">+₱20</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="50">+₱50</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="100">+₱100</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="200">+₱200</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="500">+₱500</button>
+                                            <button type="button" class="quick-cash-btn" data-amount="1000">+₱1,000</button>
+                                        </div>
+                                        <button type="button" class="quick-cash-clear" id="quick-pay-clear">Clear</button>
+                                    </div>
+                                    <input type="number" id="amount-tendered" class="form-control"
+                                           placeholder="0.00" min="0" step="any"
+                                           style="height:36px;font-size:0.875rem">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -231,7 +224,6 @@
         <div class="modal-body" id="receipt-body"></div>
         <div class="modal-footer">
             <button class="btn btn-light" onclick="Modal.close('receipt-modal')">Close</button>
-            <button class="btn btn-primary" onclick="Receipt.printCurrent()">Print</button>
         </div>
     </div>
 </div>
@@ -242,12 +234,14 @@
         <div class="modal-body">
             <div class="form-group">
                 <label class="form-label">Opening Cash (₱)</label>
-                <input type="number" id="open-register-amount" class="form-control" min="0" step="0.01" placeholder="0.00" autocomplete="off">
+                <input type="number" id="open-register-amount" class="form-control" min="0" step="any" placeholder="0.00" autocomplete="off">
             </div>
             <!-- Quick-cash buttons: each tap ADDS its amount to the field above -->
             <div class="quick-cash" id="open-register-quick-cash">
                 <div class="quick-cash-label">Quick add</div>
                 <div class="quick-cash-grid">
+                    <button type="button" class="quick-cash-btn" data-amount="20">+₱20</button>
+                    <button type="button" class="quick-cash-btn" data-amount="50">+₱50</button>
                     <button type="button" class="quick-cash-btn" data-amount="100">+₱100</button>
                     <button type="button" class="quick-cash-btn" data-amount="200">+₱200</button>
                     <button type="button" class="quick-cash-btn" data-amount="500">+₱500</button>
@@ -272,7 +266,22 @@
         <div class="modal-body">
             <div class="form-group">
                 <label class="form-label">Amount (₱)</label>
-                <input type="number" id="cash-in-amount" class="form-control" min="0.01" step="0.01" placeholder="0.00" autocomplete="off">
+                <input type="number" id="cash-in-amount" class="form-control" min="0" step="any" placeholder="0.00" autocomplete="off">
+            </div>
+            <!-- Quick add: each tap ADDS to the Amount above -->
+            <div class="quick-cash" id="cash-in-quick-cash">
+                <div class="quick-cash-label">Quick add</div>
+                <div class="quick-cash-grid">
+                    <button type="button" class="quick-cash-btn" data-amount="20">+₱20</button>
+                    <button type="button" class="quick-cash-btn" data-amount="50">+₱50</button>
+                    <button type="button" class="quick-cash-btn" data-amount="100">+₱100</button>
+                    <button type="button" class="quick-cash-btn" data-amount="200">+₱200</button>
+                    <button type="button" class="quick-cash-btn" data-amount="500">+₱500</button>
+                    <button type="button" class="quick-cash-btn" data-amount="1000">+₱1,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="2000">+₱2,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="5000">+₱5,000</button>
+                </div>
+                <button type="button" class="quick-cash-clear" id="cash-in-clear">Clear</button>
             </div>
             <div class="form-group">
                 <label class="form-label">Reason</label>
@@ -292,7 +301,22 @@
         <div class="modal-body">
             <div class="form-group">
                 <label class="form-label">Amount (₱)</label>
-                <input type="number" id="cash-out-amount" class="form-control" min="0.01" step="0.01" placeholder="0.00" autocomplete="off">
+                <input type="number" id="cash-out-amount" class="form-control" min="0" step="any" placeholder="0.00" autocomplete="off">
+            </div>
+            <!-- Quick add: each tap ADDS to the Amount above -->
+            <div class="quick-cash" id="cash-out-quick-cash">
+                <div class="quick-cash-label">Quick add</div>
+                <div class="quick-cash-grid">
+                    <button type="button" class="quick-cash-btn" data-amount="20">+₱20</button>
+                    <button type="button" class="quick-cash-btn" data-amount="50">+₱50</button>
+                    <button type="button" class="quick-cash-btn" data-amount="100">+₱100</button>
+                    <button type="button" class="quick-cash-btn" data-amount="200">+₱200</button>
+                    <button type="button" class="quick-cash-btn" data-amount="500">+₱500</button>
+                    <button type="button" class="quick-cash-btn" data-amount="1000">+₱1,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="2000">+₱2,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="5000">+₱5,000</button>
+                </div>
+                <button type="button" class="quick-cash-clear" id="cash-out-clear">Clear</button>
             </div>
             <div class="form-group">
                 <label class="form-label">Reason</label>
@@ -313,7 +337,22 @@
             <div class="close-reg-summary" id="close-reg-summary"></div>
             <div class="form-group" style="margin-top:14px">
                 <label class="form-label">Actual Cash Counted (₱)</label>
-                <input type="number" id="close-register-actual" class="form-control" min="0" step="0.01" placeholder="0.00" autocomplete="off">
+                <input type="number" id="close-register-actual" class="form-control" min="0" step="any" placeholder="0.00" autocomplete="off">
+            </div>
+            <!-- Quick add: the same buttons as Open Register. Each tap ADDS to the cash counted. -->
+            <div class="quick-cash" id="close-register-quick-cash">
+                <div class="quick-cash-label">Quick add</div>
+                <div class="quick-cash-grid">
+                    <button type="button" class="quick-cash-btn" data-amount="20">+₱20</button>
+                    <button type="button" class="quick-cash-btn" data-amount="50">+₱50</button>
+                    <button type="button" class="quick-cash-btn" data-amount="100">+₱100</button>
+                    <button type="button" class="quick-cash-btn" data-amount="200">+₱200</button>
+                    <button type="button" class="quick-cash-btn" data-amount="500">+₱500</button>
+                    <button type="button" class="quick-cash-btn" data-amount="1000">+₱1,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="2000">+₱2,000</button>
+                    <button type="button" class="quick-cash-btn" data-amount="5000">+₱5,000</button>
+                </div>
+                <button type="button" class="quick-cash-clear" id="close-register-clear">Clear</button>
             </div>
             <div class="close-reg-variance" id="close-reg-variance"></div>
         </div>
@@ -324,50 +363,11 @@
     </div>
 </div>
 
-<div class="modal-overlay" id="camera-scan-modal">
-    <div class="modal" style="max-width:480px">
-        <div class="modal-header">
-            <h3>Scan with Camera</h3>
-            <button class="btn-close" id="btn-camera-close">✕</button>
-        </div>
-        <div class="modal-body">
-            <div id="camera-select-wrap" class="form-group hidden">
-                <label class="form-label">Camera</label>
-                <select id="camera-device-select" class="form-control"></select>
-            </div>
-            <div class="camera-preview-box">
-                <video id="camera-scan-video" autoplay playsinline muted></video>
-            </div>
-
-            <!-- Quantity to add per scan -->
-            <div class="camera-qty-row">
-                <label class="form-label" for="camera-scan-qty">Quantity per scan</label>
-                <div class="camera-qty-stepper">
-                    <button type="button" class="qty-btn" id="camera-qty-dec">−</button>
-                    <input type="number" id="camera-scan-qty" class="form-control" value="1" min="1" step="1">
-                    <button type="button" class="qty-btn" id="camera-qty-inc">+</button>
-                </div>
-            </div>
-
-            <!-- Feedback for the most recent successful scan -->
-            <div class="camera-scan-feedback" id="camera-scan-feedback"></div>
-
-            <p style="font-size:0.8rem;color:var(--secondary);margin-top:6px;text-align:center">
-                Point the camera at a product's barcode. It's added to the cart automatically — the camera stays on so you can keep scanning.
-            </p>
-        </div>
-        <div class="modal-footer">
-            <button class="btn btn-primary" id="btn-camera-done">Done Scanning</button>
-        </div>
-    </div>
-</div>
-
 <div id="toast-container" class="toast-container"></div>
-<!-- Barcode scanner libraries: hosted by PharmaTrack -->
-<script src="../vendor/zxing-library.min.js"></script>
-<script src="../vendor/zxing-browser.min.js"></script>
 <script src="../js/passwordToggle.js"></script>
 <script src="../js/main.js"></script>
+<script src="../js/scanner.js"></script>
+<script src="../js/money.js"></script>
 <script src="../js/receipt.js"></script>
 <script src="../js/offlineSync.js"></script>
 <script src="../js/pos.js"></script>

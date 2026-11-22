@@ -4,19 +4,13 @@ const CashSession  = require('../models/CashSession');
 const CashMovement = require('../models/CashMovement');
 const User         = require('../models/User');
 const { logAudit } = require('../middleware/authMiddleware');
+const { verifyApprover } = require('../utils/approvals');
 
 const ELEVATED_ROLES = ['admin', 'super_admin'];
 
-/** Verifies manager/owner credentials supplied in the request body. */
-async function verifyManagerApproval(body) {
-    const { manager_email, manager_password } = body;
-    if (!manager_email || !manager_password) return null;
-
-    const manager = await User.findByEmail(manager_email);
-    if (!manager || !ELEVATED_ROLES.includes(manager.role)) return null;
-
-    const matches = await User.comparePassword(manager_password, manager.password);
-    return matches ? manager : null;
+/** Verifies the approver (an Admin or the Owner) by the 6-digit ID Number in the request body. */
+async function verifyManagerApproval(req) {
+    return verifyApprover(req);       // { ok, status, message, approver }
 }
 
 /** GET /api/pos/cash-session/current - Returns the requesting cashier's OPEN... */
@@ -50,11 +44,9 @@ const openSession = async (req, res, next) => {
     let approver = null; // stays null for self-authority (admin/owner)...
 
     if (isCashier) {
-        approver = await verifyManagerApproval(req.body);
-        if (!approver) {
-            // 403, NOT 401: the browser treats any 401 as "your login expired"...
-            return res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        }
+        const approval = await verifyManagerApproval(req);
+        if (!approval.ok) return res.status(approval.status).json({ success: false, message: approval.message });
+        approver = approval.approver;
     }
 
     const connection = await db.getConnection();
@@ -110,13 +102,10 @@ function makeMovementHandler(type) {
         let approverName = null; // only set for cashier-requested (manager-approved) movements
 
         if (isCashier) {
-            const manager = await verifyManagerApproval(req.body);
-            if (!manager) {
-                // 403, not 401 (a 401 would sign the cashier out) - see openSession
-                return res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-            }
-            approverId   = manager.id;
-            approverName = manager.name;
+            const approval = await verifyManagerApproval(req);
+            if (!approval.ok) return res.status(approval.status).json({ success: false, message: approval.message });
+            approverId   = approval.approver.id;
+            approverName = approval.approver.name;
         }
 
         const connection = await db.getConnection();
@@ -190,13 +179,10 @@ const closeSession = async (req, res, next) => {
     let approverName = null;
 
     if (isCashier) {
-        const manager = await verifyManagerApproval(req.body);
-        if (!manager) {
-            // 403, not 401 (a 401 would sign the cashier out) - see openSession
-            return res.status(403).json({ success: false, message: 'Invalid admin/owner credentials.' });
-        }
-        approverId   = manager.id;
-        approverName = manager.name;
+        const approval = await verifyManagerApproval(req);
+        if (!approval.ok) return res.status(approval.status).json({ success: false, message: approval.message });
+        approverId   = approval.approver.id;
+        approverName = approval.approver.name;
     }
 
     const connection = await db.getConnection();

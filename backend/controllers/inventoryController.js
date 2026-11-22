@@ -26,8 +26,13 @@ function sendKnownError(res, err) {
 const getProducts = async (req, res, next) => {
     try {
         const { search = '', category = '', status = '' } = req.query;
-        const products = await Product.findAllGrouped({ search, category, status });
-        res.json({ success: true, data: products, total: products.length });
+        const all = await Product.findAllGrouped({ search, category, status });
+
+        // A TYPED search returns at most 100 products (the page says so and asks for a narrower search).
+        // An empty search still lists everything, as it always did.
+        const SEARCH_LIMIT = 100;
+        const products = String(search).trim() && all.length > SEARCH_LIMIT ? all.slice(0, SEARCH_LIMIT) : all;
+        res.json({ success: true, data: products, total: all.length, truncated: products.length < all.length });
     } catch (err) { next(err); }
 };
 
@@ -68,6 +73,13 @@ const updateProduct = async (req, res, next) => {
 
         await logAudit(req.user.id, 'UPDATE_PRODUCT', 'products', req.params.id,
             { before, after: req.body }, req.ip);
+
+        // A changed barcode gets its own entry: old and new, who and when (the audit row carries who and when)
+        const sentBarcode = req.body.barcode === undefined || req.body.barcode === null ? '' : String(req.body.barcode).trim();
+        if (sentBarcode && sentBarcode !== (before.barcode || '')) {
+            await logAudit(req.user.id, 'CHANGE_BARCODE', 'products', req.params.id,
+                { product: before.name, old_barcode: before.barcode || null, new_barcode: sentBarcode }, req.ip);
+        }
 
         res.json({ success: true, message: 'Product updated.' });
     } catch (err) {
@@ -507,6 +519,24 @@ const getImportTemplate = async (req, res, next) => {
 };
 
 /** GET /api/inventory/:id/barcode [Admin+] - Returns the product's barcode */
+/**
+ * GET /api/inventory/scan/:code  [Admin+]
+ * What a scanned barcode points at: { found: true, id } for a product we already have (EAN-13, UPC-A and GTIN-14
+ * forms of one number all match), or { found: false } for a code we have never seen.
+ */
+const scanLookup = async (req, res, next) => {
+    try {
+        const raw = String(req.params.code || '').trim();
+        if (!raw || raw.length > 80) return res.status(400).json({ success: false, message: 'That is not a barcode.' });
+
+        for (const code of Product.barcodeCandidates(raw)) {
+            const row = await Product.findByBarcode(code);
+            if (row) return res.json({ success: true, found: true, id: row.id, name: row.name, barcode: code });
+        }
+        res.json({ success: true, found: false, barcode: raw });
+    } catch (err) { next(err); }
+};
+
 const getBarcode = async (req, res, next) => {
     try {
         const barcode = await Product.ensureBarcode(req.params.id);
@@ -590,6 +620,6 @@ const deleteCategories = async (req, res, next) => {
 module.exports = {
     getProducts, getProduct, createProduct, updateProduct, deleteProduct,
     addItem, updateItem, deleteItem, removeItem,
-    getAlertSummary, importCSV, getImportTemplate, getBarcode,
+    getAlertSummary, importCSV, getImportTemplate, getBarcode, scanLookup,
     listCategories, addCategory, renameCategory, deleteCategories
 };

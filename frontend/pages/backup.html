@@ -60,39 +60,46 @@
 
         <main class="page-content">
 
-
-            <!-- Schedule card -->
-            <div class="card backup-schedule-card">
-                <div class="backup-schedule-row">
-                    <div>
-                        <div class="backup-schedule-label">Automatic backup time (Asia/Manila)</div>
-                        <div class="backup-schedule-edit">
-                            <select id="backup-schedule-hour" class="form-control" style="width:auto"></select>
-                            <span>:</span>
-                            <select id="backup-schedule-minute" class="form-control" style="width:auto"></select>
-                            <select id="backup-schedule-period" class="form-control" style="width:auto">
-                                <option value="AM">AM</option>
-                                <option value="PM">PM</option>
-                            </select>
-                            <button class="btn btn-light btn-sm" id="btn-save-schedule">Save Time</button>
+            <!-- ONE container, one row on a wide screen: status, automatic time, back up now, back up a range of dates -->
+            <div class="card backup-panel">
+                <div class="backup-cell">
+                    <div class="backup-schedule-label">Last backup</div>
+                    <div class="backup-stat-value" id="backup-last-run">—</div>
+                </div>
+                <div class="backup-cell">
+                    <div class="backup-schedule-label">Total stored</div>
+                    <div class="backup-stat-value big" id="backup-total-count">—</div>
+                </div>
+                <div class="backup-cell">
+                    <div class="backup-schedule-label">Automatic backup time</div>
+                    <div class="backup-schedule-edit">
+                        <input type="text" id="backup-schedule-time" class="form-control" style="width:90px;text-align:center;font-variant-numeric:tabular-nums" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" aria-label="Automatic backup time, 24-hour HH:MM">
+                        <button class="btn btn-light btn-sm" id="btn-save-schedule">Save Time</button>
+                    </div>
+                    <div id="backup-schedule-hint" class="backup-hint"></div>
+                </div>
+                <div class="backup-cell">
+                    <div class="backup-box-title">Back up now</div>
+                    <p class="backup-box-text">Saves a full copy of the whole database.</p>
+                    <div><button class="btn btn-primary" id="btn-backup-now">Backup Now</button></div>
+                </div>
+                <div class="backup-cell">
+                    <div class="backup-box-title">Back up a range of dates</div>
+                    <div class="backup-date-fields">
+                        <div>
+                            <label class="backup-schedule-label" for="backup-date-from">From</label>
+                            <input type="date" id="backup-date-from" class="form-control">
+                        </div>
+                        <div>
+                            <label class="backup-schedule-label" for="backup-date-to">To</label>
+                            <input type="date" id="backup-date-to" class="form-control">
                         </div>
                     </div>
-                    <div>
-                        <div class="backup-schedule-label">Last backup</div>
-                        <div class="backup-schedule-value" id="backup-last-run">—</div>
+                    <div class="backup-date-actions">
+                        <button class="btn btn-light btn-sm" id="btn-backup-date">Back Up These Dates</button>
+                        <span class="backup-hint">Download-only</span>
                     </div>
-                    <div>
-                        <div class="backup-schedule-label">Total backups stored</div>
-                        <div class="backup-schedule-value" id="backup-total-count">—</div>
-                    </div>
-
-                    <div class="backup-now-cell">
-                        <button class="btn btn-primary" id="btn-backup-now">Backup Now</button>
-                    </div>
-
                 </div>
-
-
             </div>
 
             <!-- Existing backups -->
@@ -125,6 +132,7 @@
 <div id="toast-container" class="toast-container"></div>
 <script src="../js/passwordToggle.js"></script>
 <script src="../js/main.js"></script>
+<script src="../js/tableLayout.js"></script>
 <script src="../js/backup.js"></script>
 </body>
 </html>

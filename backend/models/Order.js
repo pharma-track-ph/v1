@@ -33,7 +33,7 @@ const Order = {
     findByClientRef: async (clientRef, connection) => {
         const executor = connection || db;
         const [rows] = await executor.query(
-            'SELECT id, order_number, cashier_id, status FROM orders WHERE client_ref = ? LIMIT 1',
+            'SELECT id, order_number, transaction_number, cashier_id, status FROM orders WHERE client_ref = ? LIMIT 1',
             [clientRef]
         );
         return rows[0] || null;
@@ -46,21 +46,50 @@ const Order = {
             tax = 0, total, payment_method, amount_tendered, change_amount,
             notes = null, cash_session_id = null,
             vatable_sales = 0, vat_exempt_sales = 0,
+            transaction_number = null,
             created_at = null, client_ref = null, parent_order_id = null
         } = orderData;
+
+        // Every order carries a Transaction Number (taken from Order.nextTransactionNumber inside the same transaction)
+        if (!transaction_number) throw new Error('An order needs a Transaction Number.');
 
         // created_at is only passed for an offline sale that keeps the time it...
         const [result] = await executor.query(
             `INSERT INTO orders
              (order_number, cashier_id, subtotal, discount, tax, total,
               payment_method, amount_tendered, change_amount, notes, cash_session_id,
-              vatable_sales, vat_exempt_sales, client_ref, parent_order_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+              vatable_sales, vat_exempt_sales, client_ref, parent_order_id,
+              transaction_number, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
             [order_number, cashier_id, subtotal, discount, tax, total,
              payment_method, amount_tendered, change_amount, notes, cash_session_id,
-             vatable_sales, vat_exempt_sales, client_ref, parent_order_id, created_at]
+             vatable_sales, vat_exempt_sales, client_ref, parent_order_id,
+             transaction_number, created_at]
         );
         return result.insertId;
+    },
+
+    /** nextTransactionNumber - The next continuous Transaction Number (10 digits, never resets).
+     *  The counter is one row of app_settings. It is taken INSIDE the caller's transaction: the row stays locked until the
+     *  sale commits, so two cashiers never get the same number, and if the sale fails and rolls back the number is not used up. */
+    nextTransactionNumber: async (connection) => {
+        const KEY = 'transaction_number_counter';
+        const [update] = await connection.query(
+            "UPDATE app_settings SET setting_value = LAST_INSERT_ID(CAST(setting_value AS UNSIGNED) + 1) WHERE setting_key = ?", [KEY]
+        );
+        if (!update.affectedRows) throw new Error('The Transaction Number counter is missing. Run the database migration first.');
+        const [[row]] = await connection.query('SELECT LAST_INSERT_ID() AS n');
+        let next = Number(row.n);
+
+        // Safety net: if the counter was ever put back lower than the highest number already used (a restored backup, say),
+        // carry on after the highest one, so a number can never repeat.
+        const [[top]] = await connection.query('SELECT MAX(transaction_number) AS m FROM orders');
+        const highest = top && top.m ? Number(top.m) : 0;
+        if (highest >= next) {
+            next = highest + 1;
+            await connection.query('UPDATE app_settings SET setting_value = ? WHERE setting_key = ?', [String(next), KEY]);
+        }
+        return String(next).padStart(10, '0');
     },
 
     findById: async (id) => {
@@ -205,17 +234,34 @@ const Order = {
         return rows;
     },
 
+    // Daily units sold for one product over the last N days (Manila dates), for the day-level forecast view
+    getDailySalesByProduct: async (productId, days = 90) => {
+        const [rows] = await db.query(
+            `SELECT DATE_FORMAT(o.created_at, '%Y-%m-%d') AS day,
+                    SUM(oi.quantity)                      AS total_qty
+             FROM order_items oi
+             JOIN orders o ON o.id = oi.order_id
+             WHERE oi.product_id = ?
+               AND o.status = 'completed'
+               AND DATE(o.created_at) >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+             GROUP BY DATE_FORMAT(o.created_at, '%Y-%m-%d')
+             ORDER BY day ASC`,
+            [productId, days]
+        );
+        return rows;
+    },
+
     // FIX: Added all non-aggregated columns to GROUP BY
     getRecentTransactions: async (limit = 5) => {
         const [rows] = await db.query(
-            `SELECT o.id, o.order_number, o.total, o.payment_method,
+            `SELECT o.id, o.order_number, o.transaction_number, o.total, o.payment_method,
                     o.created_at, u.name AS cashier_name,
                     COUNT(oi.id) AS item_count
              FROM orders o
              JOIN users u ON u.id = o.cashier_id
              LEFT JOIN order_items oi ON oi.order_id = o.id
              WHERE o.status = 'completed'
-             GROUP BY o.id, o.order_number, o.total, o.payment_method,
+             GROUP BY o.id, o.order_number, o.transaction_number, o.total, o.payment_method,
                       o.created_at, u.name
              ORDER BY o.created_at DESC
              LIMIT ?`,

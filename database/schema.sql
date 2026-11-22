@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
     -- Forgot Password OTP...
     reset_otp_hash        VARCHAR(255) NULL,
     reset_otp_expires_at  DATETIME     NULL,
-    reset_otp_attempts    INT          NOT NULL DEFAULT 0
+    reset_otp_attempts    INT          NOT NULL DEFAULT 0,
+    id_number             CHAR(6)      NOT NULL UNIQUE      -- random 6-digit ID Number (login and approvals)
 );
 
 -- PRODUCTS TABLE - Core inventory model with expiry / batch tracking.
@@ -115,6 +116,7 @@ CREATE TABLE IF NOT EXISTS orders (
     -- Offline-sync duplicate guard (one sync key per offline sale) and the link...
     client_ref       VARCHAR(64) NULL,
     parent_order_id  INT NULL,
+    transaction_number VARCHAR(10) NOT NULL UNIQUE,   -- continuous, never resets (the ORD-... order number stays too)
 
     FOREIGN KEY (cashier_id) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (cash_session_id) REFERENCES cash_sessions(id) ON DELETE SET NULL,
@@ -138,6 +140,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     -- is_tax_exempt: snapshot of the brand's Tax Exempt flag at the time of sale...
     is_tax_exempt   TINYINT(1)    NOT NULL DEFAULT 0,
     discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    is_scpwd        TINYINT(1)    NULL,
     FOREIGN KEY (order_id)   REFERENCES orders(id)   ON DELETE CASCADE,
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
     INDEX idx_order   (order_id),
@@ -167,13 +170,24 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     INDEX idx_entity (entity, entity_id)
 );
 
+-- BACKUPS - kind 'full' = whole database, 'date' = the records from a From date to a To date (download-only; the dates are in the file name)
+CREATE TABLE IF NOT EXISTS backups (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    filename      VARCHAR(120) NOT NULL UNIQUE,
+    triggered_by  VARCHAR(40)  NOT NULL,
+    content       LONGTEXT     NOT NULL,
+    size          BIGINT       NOT NULL DEFAULT 0,
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    kind          VARCHAR(10)  NOT NULL DEFAULT 'full'
+);
+
 -- SEED DATA (only inserts if no users exist yet)
 
 -- Each seed user has a UNIQUE bcrypt hash (12 rounds) generated locally.
-INSERT IGNORE INTO users (name, email, password, role) VALUES
-('Maria Santos',   'superadmin@pharmatrack.ph', '$2b$12$Rz6VmwuLL0RVi0ti7mi41ulEOz0v4q9roMpUr022ngHxfUMkDMBd2', 'super_admin'),
-('Juan Dela Cruz', 'admin@pharmatrack.ph',       '$2b$12$Z6btYTptF9AZ54ZUhmHPheKx6OXSf7k3q5yngRNSRE9ghr6ApoWVi', 'admin'),
-('Ana Reyes',      'cashier@pharmatrack.ph',     '$2b$12$cIEVtczYoOae5Gtm.em4YOQ0y8QPyL1Tqh/EVn9Fuj.CsHFlVuVO6', 'cashier');
+INSERT IGNORE INTO users (name, email, password, role, id_number) VALUES
+('Maria Santos',   'superadmin@pharmatrack.ph', '$2b$12$Rz6VmwuLL0RVi0ti7mi41ulEOz0v4q9roMpUr022ngHxfUMkDMBd2', 'super_admin', '482915'),
+('Juan Dela Cruz', 'admin@pharmatrack.ph',       '$2b$12$Z6btYTptF9AZ54ZUhmHPheKx6OXSf7k3q5yngRNSRE9ghr6ApoWVi', 'admin', '731640'),
+('Ana Reyes',      'cashier@pharmatrack.ph',     '$2b$12$cIEVtczYoOae5Gtm.em4YOQ0y8QPyL1Tqh/EVn9Fuj.CsHFlVuVO6', 'cashier', '260837');
 
 INSERT IGNORE INTO products (batch_number, name, generic_name, category, supplier, barcode, price, cost, stock_quantity, low_stock_threshold, expiry_date) VALUES
 ('BATCH-PARA-001', 'Paracetamol 500mg',   'Paracetamol',   'Analgesic',        'Unilab Inc.',       '4800001001001', 8.50,  4.00,  120, 20, DATE_ADD(CURDATE(), INTERVAL 28  DAY)),
@@ -187,12 +201,18 @@ INSERT IGNORE INTO products (batch_number, name, generic_name, category, supplie
 ('BATCH-ASA-001',  'Aspirin 80mg',        'Aspirin',       'Antiplatelet',     'Bayer Philippines', '4800001009001', 6.50,  3.00,  8,   10, DATE_ADD(CURDATE(), INTERVAL 45  DAY)),
 ('BATCH-AML-001',  'Amlodipine 5mg',      'Amlodipine',    'Antihypertensive', 'Pfizer Philippines','4800001010001', 19.00, 9.50,  45,  15, DATE_ADD(CURDATE(), INTERVAL 240 DAY));
 
-INSERT IGNORE INTO orders (order_number, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_amount, status) VALUES
-('ORD-001', 3, 850.00, 0.00, 0.00, 850.00, 'cash', 1000.00, 150.00, 'completed'),
-('ORD-002', 3, 340.00, 0.00, 0.00, 340.00, 'gcash', 340.00, 0.00,  'completed'),
-('ORD-003', 3, 120.50, 0.00, 0.00, 120.50, 'cash', 200.00, 79.50,  'completed'),
-('ORD-004', 3, 660.00, 50.00, 0.00, 610.00, 'cash', 700.00, 90.00, 'completed'),
-('ORD-005', 3, 450.00, 0.00, 0.00, 450.00, 'maya', 450.00, 0.00,   'completed');
+INSERT IGNORE INTO orders (order_number, transaction_number, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_amount, status) VALUES
+('ORD-001', '0000000001', 3, 850.00, 0.00, 0.00, 850.00, 'cash', 1000.00, 150.00, 'completed'),
+('ORD-002', '0000000002', 3, 340.00, 0.00, 0.00, 340.00, 'gcash', 340.00, 0.00,  'completed'),
+('ORD-003', '0000000003', 3, 120.50, 0.00, 0.00, 120.50, 'cash', 200.00, 79.50,  'completed'),
+('ORD-004', '0000000004', 3, 660.00, 50.00, 0.00, 610.00, 'cash', 700.00, 90.00, 'completed'),
+('ORD-005', '0000000005', 3, 450.00, 0.00, 0.00, 450.00, 'maya', 450.00, 0.00,   'completed');
+
+-- The Transaction Number counter (taken inside the checkout transaction) and the list of migrations already applied
+-- are two rows of app_settings. A fresh install already contains everything the migrations add.
+INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES
+('transaction_number_counter', '5'),
+('migrations_applied', '001_receipt_columns_and_transaction_number,002_user_id_numbers,id_number_backfill,003_user_id_required,004_backup_kinds');
 
 INSERT IGNORE INTO order_items (order_id, product_id, batch_number, product_name, quantity, unit_price, unit_cost, subtotal) VALUES
 (1, 1, 'BATCH-PARA-001', 'Paracetamol 500mg', 10, 8.50,  4.00, 85.00),

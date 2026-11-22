@@ -37,6 +37,11 @@ const API = {
             // Add timeout: abort after 10 seconds
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
+            // A search box may cancel its own request ({ signal }): that is on purpose, so it is silent
+            if (options.signal) {
+                if (options.signal.aborted) controller.abort();
+                else options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+            }
             config.signal = controller.signal;
 
             const res  = await fetch(`${CONFIG.API_BASE}${endpoint}`, config);
@@ -57,9 +62,15 @@ const API = {
                 return data || { success: false, message: `HTTP ${res.status}: ${res.statusText}` };
             }
 
+            // Inventory just changed products: tell the POS tab of this browser to reload its list
+            if ((config.method || 'GET').toUpperCase() !== 'GET' && data?.success && /^\/(inventory|products)/.test(endpoint)) ProductsChanged.announce();
+
             return data;
 
         } catch (err) {
+            // A search box cancelled its own request on purpose: not an error, and nothing to tell the person
+            if (options.signal?.aborted) return { success: false, aborted: true };
+
             // A GENUINE network-level failure
             if (err.name === 'AbortError') {
                 console.error(`[API Timeout] ${endpoint}: Request took too long`);
@@ -86,13 +97,26 @@ const API = {
 
         try {
             const res  = await fetch(`${CONFIG.API_BASE}${endpoint}`, { method: 'POST', headers, body: formData });
-            return await res.json();
+            const out  = await res.json();
+            if (out?.success && /^\/(inventory|products)/.test(endpoint)) ProductsChanged.announce();   // e.g. a CSV import
+            return out;
         } catch (err) {
             console.error('[Upload Error]:', err);
             Toast.show('Upload failed.', 'error');
             return null;
         }
     }
+};
+
+// POS <-> Inventory: when Inventory changes products (or is opened or reloaded) in one tab, the POS tab of the SAME browser
+// reloads its product list at once. (Another computer or phone picks changes up on the POS's own refresh.)
+const ProductsChanged = {
+    KEY: 'pharmatrack_products_changed',
+    announce() {
+        try { localStorage.setItem(this.KEY, String(Date.now())); } catch (e) { /* storage unavailable */ }
+        window.dispatchEvent(new Event('pharmatrack:products-changed'));   // this tab too (Inventory re-measures its column widths)
+    },
+    listen(callback) { window.addEventListener('storage', (e) => { if (e.key === this.KEY) callback(); }); }
 };
 
 // Auth Module
@@ -233,9 +257,15 @@ const Fmt = {
             day: '2-digit',
             hour: '2-digit',
             minute: '2-digit',
+            second: '2-digit',
             hour12: true,
             timeZone: 'Asia/Manila'
         });
+    },
+
+    /** todayManila() -> "2026-11-19": today's date in MANILA (never the browser's own zone). Used for every date picker's limit and default. */
+    todayManila() {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     }
 };
 
@@ -554,16 +584,29 @@ const ConfirmDialog = {
                 overlay.classList.remove('active');
                 okBtn.removeEventListener('click', onOk);
                 cancelBtn.removeEventListener('click', onCancel);
+                document.removeEventListener('keydown', onKey, true);
                 resolve(result);
             }
             function onOk()     { cleanup(true); }
             function onCancel() { cleanup(false); }
 
+            // Enter confirms. If the cursor was moved onto Cancel, Enter cancels (that button's own behaviour). A held-down Enter is
+            // ignored, so the key that OPENED this window can never confirm it by accident.
+            function onKey(e) {
+                if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+                if (document.activeElement === cancelBtn) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onOk();
+            }
+
             okBtn.addEventListener('click', onOk);
             cancelBtn.addEventListener('click', onCancel);
+            document.addEventListener('keydown', onKey, true);
 
             Modal.bringToFront(overlay);
             overlay.classList.add('active');
+            Modal.focusWhenVisible(overlay, okBtn);      // the cursor goes to the Confirm button
         });
     }
 };
@@ -677,12 +720,8 @@ const ManagerApprovalDialog = {
                 <div class="modal-body">
                     <p id="manager-approval-message" class="dlg-text"></p>
                     <div class="form-group">
-                        <label class="form-label">Admin/Owner Email</label>
-                        <input type="email" id="manager-approval-email" class="form-control" autocomplete="off">
-                    </div>
-                    <div class="form-group" style="margin-top:10px">
-                        <label class="form-label">Password</label>
-                        <input type="password" id="manager-approval-password" class="form-control" autocomplete="off">
+                        <label class="form-label">Admin/Owner ID Number</label>
+                        <input type="password" id="manager-approval-id" class="form-control" autocomplete="off" inputmode="numeric" maxlength="6" placeholder="6-digit ID Number">
                     </div>
                     <p id="manager-approval-error" style="color:var(--danger);font-size:0.8rem;margin-top:8px;display:none"></p>
                 </div>
@@ -693,8 +732,9 @@ const ManagerApprovalDialog = {
             </div>`;
         document.body.appendChild(overlay);
 
-        // Enter key on either field submits
+        // Enter key submits; only digits can be typed (the ID Number is 6 digits)
         overlay.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') document.getElementById('manager-approval-ok')?.click();
             });
@@ -704,13 +744,11 @@ const ManagerApprovalDialog = {
     show(message = 'This action requires an admin or owner to approve.') {
         this.ensureModal();
         const overlay  = document.getElementById('manager-approval-modal');
-        const emailEl  = document.getElementById('manager-approval-email');
-        const pwEl     = document.getElementById('manager-approval-password');
+        const idEl     = document.getElementById('manager-approval-id');
         const errEl    = document.getElementById('manager-approval-error');
 
         document.getElementById('manager-approval-message').textContent = message;
-        emailEl.value = '';
-        pwEl.value    = '';
+        idEl.value = '';
         errEl.style.display = 'none';
 
         return new Promise((resolve) => {
@@ -724,14 +762,13 @@ const ManagerApprovalDialog = {
                 resolve(result);
             }
             function onOk() {
-                const email    = emailEl.value.trim();
-                const password = pwEl.value;
-                if (!email || !password) {
-                    errEl.textContent   = 'Enter both email and password.';
+                const idNumber = idEl.value.trim();
+                if (!/^\d{6}$/.test(idNumber)) {
+                    errEl.textContent   = 'Enter the 6-digit ID Number.';
                     errEl.style.display = 'block';
                     return;
                 }
-                cleanup({ email, password });
+                cleanup({ idNumber });
             }
             function onCancel() { cleanup(null); }
 
@@ -740,7 +777,7 @@ const ManagerApprovalDialog = {
 
             Modal.bringToFront(overlay);
             overlay.classList.add('active');
-            setTimeout(() => emailEl.focus(), 50);
+            setTimeout(() => idEl.focus(), 50);
         });
     },
 
@@ -969,6 +1006,15 @@ const EditProfileModal = {
                         ${isCashier ? '<div style="font-size:0.72rem;color:var(--secondary);margin-top:4px">Only an admin or owner can change your name.</div>' : ''}
                     </div>
 
+                    <div class="form-group">
+                        <label class="form-label">My ID Number</label>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <input type="text" id="edit-profile-id-number" class="form-control" value="••••••" readonly aria-label="My ID Number" style="width:130px;text-align:center;font-family:'Courier New',monospace;letter-spacing:2px">
+                            <button type="button" class="btn btn-light btn-sm" id="btn-show-id-number">Show</button>
+                        </div>
+                        <div style="font-size:0.72rem;color:var(--secondary);margin-top:4px">Used to sign in, and for approvals if you are an Admin or Owner. Keep it private.</div>
+                    </div>
+
                     <hr style="margin:18px 0;border:none;border-top:1px solid var(--gray-200)">
 
                     <!-- The password and email fields stay hidden until their button is clicked. -->
@@ -1020,6 +1066,18 @@ const EditProfileModal = {
                 </div>
             </div>`;
         document.body.appendChild(overlay);
+
+        // "My ID Number": dots until Show is pressed; the server returns the number of THIS account only
+        const idBox = document.getElementById('edit-profile-id-number');
+        const idBtn = document.getElementById('btn-show-id-number');
+        idBtn?.addEventListener('click', async () => {
+            if (idBtn.dataset.shown === '1') { idBox.value = '••••••'; idBtn.textContent = 'Show'; idBtn.dataset.shown = ''; return; }
+            idBtn.disabled = true;
+            const res = await API.get('/auth/my-id-number');
+            idBtn.disabled = false;
+            if (!res?.success) { Toast.show(res?.message || 'Could not load your ID Number.', 'error'); return; }
+            idBox.value = res.data.id_number; idBtn.textContent = 'Hide'; idBtn.dataset.shown = '1';
+        });
 
         document.getElementById('btn-close-edit-profile')?.addEventListener('click', () => Modal.close('edit-profile-modal'));
 
@@ -1244,6 +1302,11 @@ const EditProfileModal = {
     open() {
         this.ensureModal();
         this.pendingAvatar = null; // reset any leftover pick from a previous cancelled visit
+
+        // "My ID Number" always opens hidden
+        const idBox0 = document.getElementById('edit-profile-id-number'), idBtn0 = document.getElementById('btn-show-id-number');
+        if (idBox0) idBox0.value = '••••••';
+        if (idBtn0) { idBtn0.textContent = 'Show'; idBtn0.dataset.shown = ''; }
 
         const user = Auth.getUser();
         const nameInput = document.getElementById('edit-profile-name');
@@ -1695,11 +1758,52 @@ const Modal = {
         el.style.zIndex = ++this._z;
     },
 
-    open(id) {
+    open(id, options = {}) {
         const el = document.getElementById(id);
         if (!el) return;
         this.bringToFront(el);
         el.classList.add('active');
+        // options.focus: a selector (or element) to focus once the popup is really on screen; options.select selects its text
+        if (options.focus) this.focusWhenVisible(el, options.focus, options.select);
+    },
+
+    // A popup fades in (it starts visibility:hidden), and a hidden element cannot take focus: asking for focus in the same
+    // instant it opens is silently ignored. So wait, frame by frame, until the popup is really visible, then focus.
+    // (State-based: no guessing with a fixed timeout.)
+    focusWhenVisible(root, target, select = false) {
+        const find = () => (typeof target === 'string' ? (root.querySelector(target) || document.querySelector(target)) : target);
+        const grab = (field) => { field.focus(); if (select && typeof field.select === 'function') field.select(); };
+
+        // If the person clicks or types inside the popup, the cursor is theirs: stop trying. (A cursor left over in a hidden box
+        // from earlier is NOT the person's choice, so it does not count.)
+        let touched = false;
+        const TOUCH = ['pointerdown', 'mousedown', 'touchstart', 'keydown'];
+        const onTouch = () => { touched = true; };
+        TOUCH.forEach(t => root.addEventListener(t, onTouch, true));
+        const done = () => TOUCH.forEach(t => root.removeEventListener(t, onTouch, true));
+
+        // Try as soon as the popup is visible, and keep trying (about 1.5 s at most) until the field REALLY is the active one
+        let frames = 0;
+        const attempt = () => {
+            const field = find();
+            if (!field || touched) { done(); return; }
+            if (getComputedStyle(root).visibility === 'visible' || frames >= 20) {
+                if (document.activeElement !== field) grab(field);
+                if (document.activeElement === field) { done(); return; }
+            }
+            if (++frames < 90) requestAnimationFrame(attempt);
+            else done();
+        };
+        requestAnimationFrame(attempt);
+
+        // And once more when the popup has finished fading in: if the cursor still is not there, put it there
+        const onEnd = (e) => {
+            if (e.target !== root) return;
+            root.removeEventListener('transitionend', onEnd);
+            const field = find();
+            if (field && !touched && (!document.activeElement || document.activeElement === document.body)) grab(field);
+        };
+        root.addEventListener('transitionend', onEnd);
     },
     close(id) {
         document.getElementById(id)?.classList.remove('active');
@@ -1709,9 +1813,97 @@ const Modal = {
     }
 };
 
+// Shared input helpers: used by the POS, Inventory and the register windows, so the behaviour is written once
+const Inputs = {
+    debounce(fn, ms) {
+        let timer;
+        return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+    },
+
+    /** Wraps an async handler so a second call while it is still running is ignored (no double submission). */
+    once(fn) {
+        let busy = false;
+        return async (...args) => {
+            if (busy) return;
+            busy = true;
+            try { return await fn(...args); } finally { busy = false; }
+        };
+    },
+
+    /** A search box that asks the SERVER. It waits `delay` ms after the last keystroke (Enter searches at once). A new search
+     *  CANCELS the one still travelling, and an answer that arrives late is thrown away, so an old answer can never replace a
+     *  newer one. Spaces only, or the same text again, do not search. `load({ term, signal, isStale })` makes the request and
+     *  shows the result; it should stop early when isStale() is true or the answer has `aborted`. */
+    liveSearch(inputEl, { load, delay = 280 }) {
+        let timer = null, controller = null, ticket = 0, lastTerm = (inputEl?.value || '').trim();
+        const run = async (force = false) => {
+            clearTimeout(timer);
+            const term = (inputEl.value || '').trim();
+            if (!force && term === lastTerm) return;
+            lastTerm = term;
+            if (controller) controller.abort();
+            controller = new AbortController();
+            const mine = ++ticket;
+            await load({ term, signal: controller.signal, isStale: () => mine !== ticket });
+        };
+        inputEl?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, delay); });
+        inputEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(true); });
+        return { run };
+    },
+
+    /** A number box: only digits can be typed (no e, +, -, and no decimal point for whole numbers), a typed or pasted value is
+     *  clamped into [min, max], and ArrowUp / ArrowDown step it. `emptyOk` lets a cash box stay empty. `onLimit(max)` is called when
+     *  someone tries to go above max, so the page can show a short message. */
+    numberField(inputEl, { min = 0, max = Infinity, integer = true, step = 1, emptyOk = false, onLimit = null, onChange = null } = {}) {
+        if (!inputEl) return null;
+        const parse = (v) => (integer ? Math.trunc(Number(v)) : parseFloat(v));   // a pasted "1e2" is 100 (then clamped), "2.5" is 2
+        const clamp = (n) => Math.min(max, Math.max(min, isNaN(n) ? min : n));
+
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (['e', 'E', '+', '-'].includes(e.key) || (integer && (e.key === '.' || e.key === ','))) { e.preventDefault(); return; }
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                const now  = isNaN(parse(inputEl.value)) ? min : parse(inputEl.value);
+                const next = now + (e.key === 'ArrowUp' ? step : -step);
+                if (next > max && onLimit) onLimit(max);
+                inputEl.value = String(clamp(next));
+                inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+
+        inputEl.addEventListener('input', () => {              // typing, pasting and the browser's own arrows
+            if (inputEl.value === '') return;                  // the box may be empty while typing; leaving it puts the minimum back
+            const n = parse(inputEl.value);
+            if (isNaN(n)) { inputEl.value = String(min); if (onChange) onChange(min); return; }
+            if (integer && String(n) !== inputEl.value.trim()) inputEl.value = String(n);   // "2.5" or "007" -> a whole number
+            if (n > max) { if (onLimit) onLimit(max); inputEl.value = String(max); if (onChange) onChange(max); return; }
+            if (n < min) { inputEl.value = String(min); if (onChange) onChange(min); return; }
+            if (onChange) onChange(n);
+        });
+
+        inputEl.addEventListener('blur', () => {
+            if (emptyOk && inputEl.value === '') return;
+            inputEl.value = String(clamp(parse(inputEl.value)));   // empty or invalid falls back to the minimum: never NaN
+            if (onChange) onChange(Number(inputEl.value));
+        });
+        return { clamp: () => clamp(parse(inputEl.value)) };
+    },
+
+    /** Enter in a field moves to the next field; Enter in the LAST field confirms. (With one field, Enter confirms.) */
+    enterChain(fields, onConfirm) {
+        const list = fields.filter(Boolean);
+        list.forEach((el, i) => el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            if (i < list.length - 1) list[i + 1].focus(); else onConfirm();
+        }));
+    }
+};
+
 // Search-as-you-type Suggestions - A small, reusable autocomplete dropdown
 const SearchSuggest = {
-    attach(inputEl, { getItems, getLabel, getSubLabel = null, maxResults = 8, onSelect = null }) {
+    attach(inputEl, { getItems, getLabel, getSubLabel = null, getKeys = null, matchItem = null, maxResults = 8, onSelect = null }) {
         if (!inputEl) return;
 
         const wrap = document.createElement('div');
@@ -1746,8 +1938,15 @@ const SearchSuggest = {
             items.forEach(item => {
                 const label = String(getLabel(item) || '').toLowerCase();
                 if (!label) return;
+                if (matchItem) {                              // the page's OWN matcher: the very one its product cards use
+                    if (!matchItem(item, q)) return;
+                    (label.startsWith(q) ? starts : contains).push(item);
+                    return;
+                }
                 if (label.startsWith(q)) starts.push(item);
                 else if (label.includes(q)) contains.push(item);
+                // optional extra text to match, shown under the item's name (the POS uses it for the barcode)
+                else if (getKeys && getKeys(item).some(k => String(k ?? '').toLowerCase().includes(q))) contains.push(item);
             });
 
             currentMatches = [...starts, ...contains].slice(0, maxResults);

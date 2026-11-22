@@ -43,6 +43,10 @@ const getForecastData = async (req, res, next) => {
         );
         const data_span_days = spanRow?.span_days ?? null;
 
+        // The day-level view: units sold on each day of the last year (the chart can show up to 52 weeks), and today's date as the SERVER (Manila) sees it
+        const dailyRows = await Order.getDailySalesByProduct(productId, 370);
+        const daily = dailyRows.map(r => ({ date: r.day, qty: parseInt(r.total_qty) }));
+
         res.json({
             success: true,
             product: {
@@ -56,6 +60,8 @@ const getForecastData = async (req, res, next) => {
             history:          filled,
             weeks_of_history: filled.length,
             data_span_days,
+            today: manilaTime.dateString(),
+            daily,
             note: 'Holt-Winters forecasting is performed client-side for transparency and auditability.'
         });
     } catch (err) {
@@ -313,6 +319,7 @@ function fillMissingWeeks(dbRows, totalWeeks, now = new Date()) {
 
         result.push({
             week_label:    label,
+            week_start:    weekStart.toISOString().slice(0, 10),
             year_week:     yearWeek,
             total_qty:     found ? parseInt(found.total_qty)       : 0,
             total_revenue: found ? parseFloat(found.total_revenue) : 0

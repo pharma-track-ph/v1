@@ -6,6 +6,18 @@ document.addEventListener('DOMContentLoaded', () => {
     let products     = [];   // grouped brand summaries (main table)
     let invSort       = null; // set once the table's sortable headers are wired up
     let invPaginate   = null; // set once, alongside invSort (see loadProducts)
+
+    // Column widths (shared rule, tableLayout.js). Measured from the WHOLE product list, so a search, a filter, Prev/Next or a sort
+    // never moves a column; they are measured again only when the data changes.
+    let invLayout = null, fullProducts = [], shownProducts = [];
+    const getInventoryLayout = () => {
+        if (!invLayout && typeof TableLayout !== 'undefined') {
+            invLayout = TableLayout.attach(document.querySelector('.inventory-table'), {
+                rowsHtml: () => TableLayout.captureRows(tbody, renderTable, fullProducts, shownProducts)
+            });
+        }
+        return invLayout;
+    };
     let editingId     = null; // representative row id of the brand being edited
     let editingName   = '';   // that brand's name (shown in the Remove confirmation)
     let currentItems  = [];   // Item No. entries for the brand currently open in the modal
@@ -499,7 +511,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Filters
-    searchInput?.addEventListener('input',    debounce(loadProducts, 300));
+    // The search asks the server: it waits 280 ms after typing stops (Enter searches at once), a new search cancels the one
+    // still travelling, and a late answer is ignored (shared helper in main.js)
+    Inputs.liveSearch(searchInput, { delay: 280, load: (ctx) => loadProducts(ctx) });
     categoryFilter?.addEventListener('change', loadProducts);
     statusFilter?.addEventListener('change',   loadProducts);
 
@@ -600,13 +614,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // LOAD PRODUCTS
-    async function loadProducts() {
+    async function loadProducts(ctx = {}) {
         const search   = searchInput?.value.trim() || '';
         const category = categoryFilter?.value     || '';
         const status   = statusFilter?.value       || '';
 
         const params = new URLSearchParams({ search, category, status });
-        const data   = await OfflineAPI.get(`/inventory?${params}`);
+        // ctx comes from the search box (a cancel signal and a stale check); the filters call this with nothing
+        const data   = await OfflineAPI.get(`/inventory?${params}`, { signal: ctx.signal });
+        if (data?.aborted || (typeof ctx.isStale === 'function' && ctx.isStale())) return;   // cancelled, or a newer search exists
 
         if (!data?.success) {
             Toast.show('Failed to load products.', 'error');
@@ -614,7 +630,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         products = data.data;
-        if (totalCount) totalCount.textContent = products.length;
+        // A typed search shows at most 100 products: say so, and ask for a narrower search
+        if (totalCount) totalCount.textContent = data.truncated ? `${products.length} of ${data.total}` : products.length;
+        const limitNote = document.getElementById('inv-limit-note');
+        if (limitNote) limitNote.hidden = !data.truncated;
 
         // Sort wiring is done ONCE
         if (!invSort) {
@@ -642,12 +661,19 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        // The whole list comes from an UNFILTERED load; a search or filter result never changes the widths
+        if (!search && !category && !status) {
+            fullProducts = products;
+            getInventoryLayout()?.refresh();
+        }
+
         // Always - TableSort's resort() unconditionally triggers onSorted at the end...
         invSort.resort();
     }
 
     // RENDER TABLE
     function renderTable(data) {
+        shownProducts = data;
         if (!tbody) return;
 
         if (!data.length) {
@@ -679,7 +705,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </td>
                 <td class="col-num${tint('price')}">${Fmt.currency(p.price)}</td>
                 <td class="col-text${tint('earliest_expiry_days_left')}">${expiryCell}</td>
-                <td class="col-text${tint('effective_status')}">${statusBadge}${getExpiredTag(p)}</td>
+                <td class="col-text${tint('effective_status')}"><span class="status-badges">${statusBadge}${getExpiredTag(p)}</span></td>
                 <td>
                     <div class="d-flex gap-8 row-actions">
                         <button class="btn btn-light btn-sm btn-edit"    data-id="${p.id}" title="Edit">Edit</button>
@@ -738,7 +764,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const activeFilter = statusFilter?.value || '';
         const badgeSaysExpired = activeFilter === 'expired' || (!activeFilter && p.effective_status === 'expired');
         if (badgeSaysExpired) return '';
-        return ' <span class="badge badge-danger expired-stock-tag" title="Some units of this product have expired and are still in the system">Expired stock</span>';
+        return '<span class="badge badge-danger expired-stock-tag" title="Some units of this product have expired and are still in the system">Expired stock</span>';
     }
 
     function getEarliestExpiryCell(p) {
@@ -785,6 +811,63 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // MODALS
+    // ─── Barcode scanner (USB, keyboard-style): works anywhere on this page, even before Add Product is clicked ───
+    // A scan only FILLS IN fields. Nothing is ever saved by a scan: the Save button stays manual.
+    function startScanning() {
+        if (typeof BarcodeScanner === 'undefined') return;
+        BarcodeScanner.listen(async (raw) => {
+            const g    = BarcodeScanner.parseGs1(raw);      // a medicine box may carry expiry, batch and quantity as well
+            const code = g?.gtin || raw;
+            const barcodeEl = document.getElementById('field-barcode');
+            const modalOpen = document.getElementById('product-modal')?.classList.contains('active');
+
+            if (modalOpen) {
+                // Scanning into the Barcode box of an open window just fills that box
+                if (document.activeElement === barcodeEl) { barcodeEl.value = code; return; }
+                Toast.show('Close this window to scan another product, or click the Barcode box to scan into it.', 'info');
+                return;
+            }
+
+            const result = await API.get(`/inventory/scan/${encodeURIComponent(code)}`);
+            if (!result?.success) { Toast.show(result?.message || 'Could not look up that barcode.', 'error'); return; }
+
+            if (result.found) {
+                // A product we already have: its Edit window, ready for the new batch
+                await openEditModal(result.id);
+                const addForm = document.getElementById('add-item-form');
+                const expEl  = document.getElementById('add-item-expiry');
+                const qtyEl  = document.getElementById('add-item-qty');
+                addForm?.classList.remove('hidden');
+                if (g?.expiry && expEl) expEl.value = g.expiry;        // only what the barcode itself contains is filled in
+                if (g?.qty && qtyEl)    qtyEl.value = g.qty;
+                // Focus Stock Quantity (selected, ready to type); Tab then goes to the Expiration Date. Done once the popup is really visible.
+                Modal.focusWhenVisible(document.getElementById('product-modal'), qtyEl, true);
+                Toast.show(`${result.name}: enter the new batch's expiry date and quantity, then add it.`, 'info');
+            } else {
+                // A code we have never seen: Add New Product with the barcode filled in
+                openAddModal();
+                if (barcodeEl) barcodeEl.value = code;
+                const expEl = document.getElementById('field-expiry_date');
+                const qtyEl = document.getElementById('field-stock_quantity');
+                if (g?.expiry && expEl) expEl.value = g.expiry;
+                if (g?.qty && qtyEl)    qtyEl.value = g.qty;
+                Toast.show('New barcode. It is filled in: enter the product details, then Save.', 'info');
+                // Once the barcode is in, put the cursor in Brand Name (this keeps trying until the field really has it)
+                Modal.focusWhenVisible(document.getElementById('product-modal'), '#field-name');
+            }
+        });
+    }
+    startScanning();
+
+    // Inventory was opened or reloaded: the POS tab of this browser reloads its product list too
+    ProductsChanged.announce();
+
+    // Data changed in THIS tab (add, edit, delete, import): take the whole list again and measure the column widths again
+    window.addEventListener('pharmatrack:products-changed', async () => {
+        const all = await API.get('/inventory?search=&category=&status=');
+        if (all?.success) { fullProducts = all.data; getInventoryLayout()?.refresh(); }
+    });
+
     function openAddModal() {
         editingId    = null;
         currentItems = [];
@@ -795,7 +878,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('edit-only-item-section')?.classList.add('hidden');
         document.getElementById('field-barcode-preview')?.classList.add('hidden');
         if (submitBtn) submitBtn.textContent = 'Add Product';
-        Modal.open('product-modal');
+        // Focus lands on Brand Name once the popup is really on screen (a button click, a scan and a repeated scan all do this)
+        Modal.open('product-modal', { focus: '#field-name' });
     }
 
     async function openEditModal(id) {
@@ -820,6 +904,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (el) el.value = p[f] ?? '';
         });
         CategoryPicker.setValue(p.category);
+        const barcodeEl = document.getElementById('field-barcode');   // shown so it can be replaced (scan or type)
+        if (barcodeEl) barcodeEl.value = p.barcode || '';
 
         // Tax Exempt checkbox (not a text field, so it isn't in the list above)
         const taxExemptEl = document.getElementById('field-is_tax_exempt');
@@ -1134,7 +1220,8 @@ document.addEventListener('DOMContentLoaded', () => {
             price:               parseFloat(document.getElementById('field-price')?.value)              || 0,
             cost:                parseFloat(document.getElementById('field-cost')?.value)               || 0,
             low_stock_threshold: parseInt(document.getElementById('field-low_stock_threshold')?.value)  || 10,
-            description:         document.getElementById('field-description')?.value.trim()             || null
+            description:         document.getElementById('field-description')?.value.trim()             || null,
+            barcode:             document.getElementById('field-barcode')?.value.trim()                 || null
         };
 
         if (!editingId) {
@@ -1288,9 +1375,5 @@ function escHtml(str) {
 }
 
 function debounce(fn, ms) {
-    let timer;
-    return (...args) => {
-        clearTimeout(timer);
-        timer = setTimeout(() => fn(...args), ms);
-    };
+    return Inputs.debounce(fn, ms);     // the shared helper in main.js
 }
