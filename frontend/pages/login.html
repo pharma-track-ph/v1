@@ -105,74 +105,46 @@
             <div class="modal-body">
                 <div class="terms-body">
                     <p class="terms-meta">Version 1.0 · Effective November 21, 2026</p>
-                    <p>These Terms govern the use of PharmaTrack by the authorized personnel of the pharmacy or drugstore that uses it (the "Pharmacy"). "RA" means Republic Act. By ticking the box and signing in you confirm that you have read and accept them. If you do not accept them, do not sign in.</p>
-
-                    <h4>1. Authorized use and your account</h4>
+                    <h4>1. About this system</h4>
+                    <p>PharmaTrack is an inventory and point-of-sale system developed by <strong>Jason C. Montes, Joshua I. Bangit, Alenor A. Antap, Cyclone De Leon, Sunshine M. Lancanan, Ellah Jane M. Mortel</strong> as a thesis project at <strong>City College of Angeles</strong> for Bachelor of Science in Computer Science. It is an academic prototype and is provided for demonstration and evaluation only.</p>
+                    <h4>2. Acceptance</h4>
+                    <p>By ticking the box and signing in, you agree to these terms. If you do not agree, do not use the system.</p>
+                    <h4>3. Accounts</h4>
                     <ul>
-                        <li>Only personnel authorized by the Pharmacy may use PharmaTrack.</li>
-                        <li>Your email, password and 6-digit ID Number are personal. Do not share them. An Admin's or Owner's ID Number approves voids and register actions: never give yours to anyone.</li>
-                        <li>What is done under your account is recorded in the audit log and is your responsibility.</li>
-                        <li>Entering the system without authority, or using another person's account, may violate the Cybercrime Prevention Act of 2012 (RA 10175).</li>
+                        <li>Each user has an ID number and password and must keep them private.</li>
+                        <li>Do not share your account or approve actions for someone else using your ID.</li>
+                        <li>Report a lost or compromised account to <a href="mailto:jmontes23-0112@cca.edu.ph"><strong>jmontes23-0112@cca.edu.ph</strong></a> right away.</li>
+                        <li>Access depends on your role (Pharmacist, Admin, or Owner). Users must not try to access features or data outside their role.</li>
                     </ul>
-
-                    <h4>2. Pharmacy practice</h4>
+                    <h4>4. Acceptable use</h4>
+                    <p>Use the system only for its intended purpose. Do not enter false data, bypass approvals, tamper with records or audit logs, or attempt to damage or break into the system.</p>
+                    <h4>5. Activity records</h4>
+                    <p>Actions such as sales, voids, cash register activity, role changes, and expired-product removals are recorded with the user, the time, and the IP address. Users cannot edit or delete these records.</p>
+                    <h4>6. Sales, receipts, and tax</h4>
+                    <p>The system calculates VAT and SC/PWD discounts to demonstrate how it works. It is not accredited by the BIR and its receipts are not official receipts or invoices. A business that wants to use it for real operations must first meet its own BIR registration and receipt requirements and check that the settings match the law.</p>
+                    <h4>7. Inventory and expired products</h4>
+                    <p>Expired products are blocked from sale but stay in the system until a user removes them manually. Users are responsible for checking the system's stock against the physical stock and for the proper disposal of expired medicines.</p>
+                    <h4>8. AI medicine suggestions</h4>
+                    <p>Suggestions from the AI assistant are for information only. They are not medical advice, a diagnosis, or a replacement for a licensed pharmacist. Suggestions may be wrong or incomplete. A licensed pharmacist must check them before anything is dispensed. Do not enter patient names or other personal details into the AI assistant.</p>
+                    <h4>9. Data privacy</h4>
                     <ul>
-                        <li>Dispensing and selling medicines must follow the Philippine Pharmacy Act (RA 10918) and the Food and Drug Administration Act of 2009 (RA 9711, amending RA 3720).</li>
-                        <li>Prescription drugs and pharmacist-only OTC medicines may be dispensed only by a registered, licensed pharmacist. PharmaTrack does not check prescriptions or licences.</li>
-                        <li>Do not sell expired, damaged, recalled or unregistered products. PharmaTrack blocks expired stock and sells the earliest expiry first, but this is a safeguard and does not replace your own check.</li>
-                        <li>Dangerous drugs are covered by the Comprehensive Dangerous Drugs Act of 2002 (RA 9165) and the rules of the Dangerous Drugs Board.</li>
+                        <li>We collect only what the system needs: staff account details (name, email, ID number, role), and sales, inventory, and activity records.</li>
+                        <li>This data is used only to run the system and for the thesis evaluation. We do not sell it.</li>
+                        <li>Data is stored with cloud service providers (database and hosting). We use reasonable security measures, but no system is completely secure.</li>
+                        <li>You may ask to see, correct, or delete your personal data by writing to <a href="mailto:jmontes23-0112@cca.edu.ph"><strong>jmontes23-0112@cca.edu.ph</strong></a>. Records needed for the audit trail may be kept as long as the project requires.</li>
+                        <li>We process personal data under the Data Privacy Act of 2012 (RA 10173). The person responsible for data privacy questions is <strong>Jason C. Montes</strong>, <a href="mailto:jmontes23-0112@cca.edu.ph"><strong>jmontes23-0112@cca.edu.ph</strong></a>.</li>
+                        <li>Please use sample or test data during evaluation, not real customer or patient information.</li>
                     </ul>
-
-                    <h4>3. Senior Citizen and PWD discounts</h4>
-                    <ul>
-                        <li>Senior citizens (Expanded Senior Citizens Act of 2010, RA 9994) and persons with disability (Magna Carta for Disabled Persons, RA 7277, as amended by RA 9442 and RA 10754) are entitled to a 20% discount and exemption from VAT on medicines for their own use.</li>
-                        <li>Before ticking Senior/PWD, check a valid Senior Citizen or PWD ID, and a prescription where the rules require one. A person who is both a senior citizen and a PWD receives one set of benefits, not both.</li>
-                        <li>PharmaTrack takes the VAT off first and then gives 20% of the remaining price (only the 20% for VAT-exempt products). You must check the result against the current BIR and DOH rules, which can change.</li>
-                        <li>Using a fake ID, or another person's ID, is unlawful.</li>
-                    </ul>
-
-                    <h4>4. Tax, invoices and records</h4>
-                    <ul>
-                        <li>Sales are subject to 12% VAT unless the law exempts them (National Internal Revenue Code, RA 8424, as amended, including by RA 10963 and the Ease of Paying Taxes Act, RA 11976).</li>
-                        <li>Under RA 11976 the invoice is the primary document for the sale of goods and services, and PharmaTrack prints each sale as an "Invoice".</li>
-                        <li>The Pharmacy is responsible for its own BIR registration and permits, for any registration of this system that the BIR requires, and for confirming that the invoice format and numbering meet BIR rules. Using PharmaTrack does not by itself make a business BIR-compliant.</li>
-                        <li>Books and records must be kept for the period the law requires (five years under RA 11976). Do not erase sales or audit records: use the Void functions, which keep a record. Backups exist for this purpose.</li>
-                    </ul>
-
-                    <h4>5. Data privacy</h4>
-                    <ul>
-                        <li>PharmaTrack processes personal data under the Data Privacy Act of 2012 (RA 10173), its Implementing Rules and the issuances of the National Privacy Commission (NPC).</li>
-                        <li>Data processed: your name, email, role, ID Number and password (kept only as a one-way hash), sign-in and activity records (audit log, with the time and IP address), and sales records that show the cashier's name. PharmaTrack does not store customers' names or ID details.</li>
-                        <li>Purposes: running the pharmacy, security, audit and tax record keeping. Data is kept only as long as needed or required by law.</li>
-                        <li>Safeguards: access by role, hashed passwords, an encrypted connection to the database, and audit logging.</li>
-                        <li>You have the rights the law gives data subjects, including to be informed, to access and correct your data, to object, to ask for erasure or blocking, and to complain to the NPC. A personal data breach is reported as the law requires.</li>
-                        <li>Data Protection Officer: <strong>pharma.track.ph@gmail.com</strong>.</li>
-                    </ul>
-
-                    <h4>6. Electronic records</h4>
-                    <ul>
-                        <li>Invoices, records and audit logs created in PharmaTrack are electronic documents under the Electronic Commerce Act (RA 8792) and may be used as evidence. Signing in with your own credentials is your electronic signature on the actions you take.</li>
-                    </ul>
-
-                    <h4>7. Acceptable use</h4>
-                    <ul>
-                        <li>Do not tamper with the system, bypass approvals, enter false data, or interfere with backups or security.</li>
-                        <li>The Pharmacy may monitor use through the audit log and may suspend access for misuse.</li>
-                    </ul>
-
-                    <h4>8. Limits of the system</h4>
-                    <ul>
-                        <li>PharmaTrack is a tool. It can contain errors or be unavailable (internet, power or service problems). Check totals, change and stock yourself: the Pharmacy's records and the law prevail. Forecasts are estimates, not guarantees.</li>
-                    </ul>
-
-                    <h4>9. Changes and governing law</h4>
-                    <ul>
-                        <li>The Pharmacy may update these Terms, and you will be asked to accept the new version.</li>
-                        <li>These Terms are governed by the laws of the Republic of the Philippines.</li>
-                        <li>Contact: <strong>PharmaTrack, pharma.track.ph@gmail.com</strong>.</li>
-                    </ul>
-
-                    <p class="terms-note">This is a general statement of the rules PharmaTrack is built around. It is not legal advice.</p>
+                    <h4>10. Availability</h4>
+                    <p>The system is provided "as is". We do not guarantee that it will be free of errors or always available. Data may be reset or removed after the thesis period.</p>
+                    <h4>11. Limitation of liability</h4>
+                    <p>To the extent allowed by Philippine law, the developers are not liable for losses resulting from the use of the system, including wrong stock counts, tax or receipt problems, downtime, or decisions based on AI suggestions.</p>
+                    <h4>12. Ownership</h4>
+                    <p>The software belongs to <strong>Jason C. Montes, Joshua I. Bangit, Alenor A. Antap, Cyclone De Leon, Sunshine M. Lancanan, and Ellah Jane M. Mortel</strong>. Users may use it for the stated purpose but may not copy, resell, or reverse engineer it.</p>
+                    <h4>13. Changes and contact</h4>
+                    <p>We may update these terms. The updated version will be shown in the system, and continued use means you accept it. Contact: <a href="mailto:jmontes23-0112@cca.edu.ph"><strong>jmontes23-0112@cca.edu.ph</strong></a>.</p>
+                    <h4>14. Governing law</h4>
+                    <p>These terms are governed by the laws of the Republic of the Philippines.</p>
                 </div>
             </div>
             <div class="modal-footer">
