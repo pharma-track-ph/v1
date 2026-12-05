@@ -2,11 +2,18 @@
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.requireAuth()) return;
 
+    // Placeholders while the numbers load: the KPI, chart and transactions cards carry data-sk in dashboard.html (visible from the first paint)
+    const txnTbody = document.getElementById('recent-txn-tbody');
+    const txnSk    = Skeleton.show(txnTbody, { kind: 'table', rows: 5, label: 'Loading transactions' });
+
     // Load all dashboard data in one API call
     const data = await API.get('/reports/dashboard-kpis');
+    txnSk.stop();
+    Skeleton.clear();
 
     if (!data?.success) {
         Toast.show('Failed to load dashboard data.', 'error');
+        if (txnTbody) txnTbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:24px">Failed to load transactions. Check your connection.</td></tr>';
         return;
     }
 
@@ -52,6 +59,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('kpi-card-near-expiry')?.addEventListener('click', () => {
         goIfAllowed('inventory.html?status=expiring', ['admin', 'super_admin']);
     });
+
+    // Chart text, gridlines and tooltips follow the theme
+    if (window.ChartTheme) ChartTheme.applyDefaults();
 
     // Monthly Revenue Bar Chart
     const monthlyCtx = document.getElementById('chart-monthly-revenue')?.getContext('2d');

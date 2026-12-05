@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let usersLayout = null, shownUsers = [];
     let editingId = null;
     let pwTargetId = null;
+    let usersLoadedOnce = false;   // placeholder rows are only for the first load; later refreshes keep the table on screen (declared here, above the first loadUsers() call)
 
     // DOM
     const tbody       = document.getElementById('users-tbody');
@@ -29,7 +30,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Boot
-    loadUsers();
+    // After a refresh, reopen the Add / Edit user window once the list is there
+    PageState.onRestore('user-modal', (st) => { if (st.id) openEditModal(st.id); else document.getElementById('btn-add-user')?.click(); });
+    Promise.resolve(loadUsers()).then(() => PageState.restore());
 
     // Filters
     searchInput?.addEventListener('input',   debounceFilter);
@@ -62,10 +65,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Load users
-    async function loadUsers() {
-        const data = await API.get('/auth/users');
-        if (!data?.success) { Toast.show('Failed to load users.', 'error'); return; }
 
+    async function loadUsers() {
+        const sk = usersLoadedOnce ? null : Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading users' });
+        const data = await API.get('/auth/users');
+        if (sk) sk.stop();
+        Skeleton.clear('.user-stat-card');
+        if (!data?.success) {
+            Toast.show('Failed to load users.', 'error');
+            if (sk && tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Failed to load users. Check your connection.</td></tr>';
+            return;
+        }
+
+        usersLoadedOnce = true;
         allUsers = data.data;
         renderStats();
 
@@ -155,7 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="d-flex gap-8 row-actions">
                         ${canEditFields ? `<button class="btn btn-light btn-sm btn-edit" data-id="${u.id}" title="Edit">Edit</button>` : ''}
                         ${canEdit ? `
-                            <button class="btn btn-light btn-sm btn-pw" data-id="${u.id}" data-name="${escHtml(u.name)}" title="Change Password">Password</button>
+                            <button class="btn btn-light btn-sm btn-pw" data-id="${u.id}" data-name="${escHtml(u.name)}" title="Change password">Password</button>
                         ` : ''}
                         ${isSuperAdmin ? `<button class="btn btn-light btn-sm btn-newid" data-id="${u.id}" data-name="${escHtml(u.name)}" title="Give this account a new ID Number">New ID</button>` : ''}
                         ${(isOtherOwner && !canReactivateAdmin) ? `<span class="text-muted" style="font-size:0.78rem" title="Owner accounts can only be managed by the account holder.">Protected</span>` : ''}
@@ -179,7 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const ok = await ConfirmDialog.show({
                     title:       'New ID Number',
                     message:     `Give ${btn.dataset.name} a new ID Number? The old number stops working at once, and any approval typed with it will be refused.`,
-                    confirmText: 'Create New ID',
+                    confirmText: 'Create new ID',
                     danger:      true
                 });
                 if (!ok) return;
@@ -205,7 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 actions.push({ label: 'Edit', onClick: () => openEditModal(id) });
             }
             if (canEdit) {
-                actions.push({ label: 'Change Password', onClick: () => openPwModal(id, u.name) });
+                actions.push({ label: 'Change password', onClick: () => openPwModal(id, u.name) });
             }
             attachKebabMenu(btn, actions);
         });
@@ -215,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-add-user')?.addEventListener('click', () => {
         editingId = null;
         userForm?.reset();
-        document.getElementById('user-modal-title').textContent = 'Add New User';
+        document.getElementById('user-modal-title').textContent = 'Add new user';
         document.getElementById('pw-label').textContent = 'Password *';
         document.getElementById('field-password').required = true;
         document.getElementById('field-password').placeholder = 'Min. 10 characters';
@@ -236,8 +248,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('reactivate-note')?.classList.add('hidden');
         document.getElementById('self-edit-note')?.classList.add('hidden');
 
-        if (submitBtn) submitBtn.textContent = 'Add User';
-        Modal.open('user-modal');
+        if (submitBtn) submitBtn.textContent = 'Add user';
+        Modal.open('user-modal', { state: { id: null } });
     });
 
     // Edit Modal - How many Admin accounts are active right now.
@@ -274,8 +286,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // Password field lives in the modal only for the Add-New-User flow now
         document.getElementById('pw-group')?.classList.add('hidden');
         document.getElementById('status-group')?.classList.remove('hidden');
-        if (submitBtn) submitBtn.textContent = 'Save Changes';
-        Modal.open('user-modal');
+        if (submitBtn) submitBtn.textContent = 'Save changes';
+        Modal.open('user-modal', { state: { id } });
     }
 
     // Modal close
@@ -316,7 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const otpResult = await startActionOtp('create_user', { name, email, role, password },
                 `create a new ${roleLabel(role)} account for ${name}`);
             submitBtn.disabled    = false;
-            submitBtn.textContent = 'Add User';
+            submitBtn.textContent = 'Add user';
             if (!otpResult.success) {
                 Toast.show(otpResult.message, 'error');
                 return;
@@ -336,11 +348,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (removesOwnAdmin) {
             const deactivating = parseInt(is_active) !== 1;
             const confirmedSelf = await TypedConfirm.show({
-                title:        'Change Your Own Access?',
+                title:        'Change your own access?',
                 message:      deactivating
                     ? 'You are about to DEACTIVATE your own account.\n\nYou will be signed out right away. Another Owner can reactivate your account from User Management.'
                     : 'You are about to change your own role.\n\nYou will be signed out right away and will no longer have Owner access to User Management. Another Owner can restore your access.',
-                confirmText:  'Change My Access',
+                confirmText:  'Change my access',
                 finalMessage: 'You will be signed out as soon as this is saved.'
             });
             if (!confirmedSelf) return;
@@ -359,9 +371,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (deactivating) parts.push(`${who} will no longer be able to sign in.`);
 
                 const confirmedChange = await TypedConfirm.show({
-                    title:        roleChanged ? 'Change Role?' : `Deactivate ${who}?`,
+                    title:        roleChanged ? 'Change role?' : `Deactivate ${who}?`,
                     message:      parts.join('\n\n') + '\n\nThe change takes effect right away.',
-                    confirmText:  roleChanged ? 'Change Role' : 'Deactivate',
+                    confirmText:  roleChanged ? 'Change role' : 'Deactivate',
                     severity:     'warning',
                     finalMessage: 'This takes effect as soon as it is saved.'
                 });
@@ -378,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
             result = await API.put(`/auth/users/${editingId}`, body);
         } finally {
             submitBtn.disabled    = false;
-            submitBtn.textContent = 'Save Changes';
+            submitBtn.textContent = 'Save changes';
         }
 
         if (result?.success) {
@@ -386,7 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
             Modal.close('user-modal');
             loadUsers();
             if (removesOwnAdmin) {
-                setTimeout(() => Auth.logout('Your access was changed. Please sign in again.'), 900);
+                setTimeout(() => Auth.logout('Your access was changed. Sign in again.'), 900);
             }
         } else {
             Toast.show(result?.message || 'Save failed.', 'error');
@@ -397,7 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function confirmDelete(id, name) {
         const confirmedDelete = await TypedConfirm.show({
             title:       `Deactivate ${name}?`,
-            message:     'They will no longer be able to log in. This can be reversed by editing the account.',
+            message:     'They will no longer be able to sign in. You can reverse this by editing the account.',
             confirmText: 'Deactivate'
         });
         if (!confirmedDelete) return;
@@ -440,7 +452,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const otpResult = await startActionOtp('update_password', { targetId: pwTargetId, newPassword: newPw },
             `change the password for ${u.name}'s account`);
         btn.disabled    = false;
-        btn.textContent = 'Update Password';
+        btn.textContent = 'Update password';
 
         if (!otpResult.success) {
             Toast.show(otpResult.message, 'error');
@@ -553,7 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (emailOtpResendCooldown) clearInterval(emailOtpResendCooldown);
             pendingEmailOtp = null;
             Modal.close('email-otp-modal');
-            Toast.show(result.message || 'Email updated successfully.', 'success');
+            Toast.show(result.message || 'Email updated.', 'success');
             loadUsers();
         } else {
             setEmailOtpStatus(result?.message || 'Incorrect code.', true);

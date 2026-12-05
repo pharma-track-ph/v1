@@ -109,6 +109,35 @@
         return allocate(receipt.vatExempted + receipt.discount, weights);
     }
 
+    // Per-line split of the receipt's "Less VAT" and "SC/PWD" amounts, for DISPLAY only (cart rows, the Confirm Checkout lines
+    // and the receipt lines). lines: [{ grossCents, taxExempt, scpwd }]. totals (optional): { vatExempted, discount } to split;
+    // leave it out to use this cart's own computeReceipt. Each amount is split by largest remainder in whole centavos, so the
+    // lines add up EXACTLY to the receipt-level amount, and one SC/PWD line gets the receipt-level amount as it is.
+    //   - VAT removed is shared by the SC/PWD lines that carried VAT, in proportion to their price.
+    //   - The 20% is shared by every SC/PWD line, in proportion to the base the 20% is taken from (a VATable line's price
+    //     without VAT: price x 100/112; a VAT-exempt product's price: price x 112/112).
+    // These shares never feed a total, a stored value or a report: the receipt-level values stay the authority.
+    function splitDeductions(lines, totals) {
+        const t = totals || computeReceipt(lines);
+        const vatWeights  = lines.map(l => (l.scpwd && !l.taxExempt) ? Math.round(l.grossCents) : 0);
+        const discWeights = lines.map(l => !l.scpwd ? 0 : Math.round(l.grossCents) * (l.taxExempt ? 112 : 100));
+        return {
+            vat:      allocate(t.vatExempted, vatWeights),
+            discount: allocate(t.discount,    discWeights)
+        };
+    }
+
+    // The small label lines under ONE item in the Confirm Checkout box and on the receipt, so both always say the same thing:
+    //   a Tax Exempt label for a VAT-exempt product or any SC/PWD item (with the VAT taken off this line, when some was), and
+    //   an SC/PWD 20% label with this line's share of the discount. A plain item gets no lines at all.
+    // line: { taxExempt, scpwd }; vatCents / discountCents: this line's share from splitDeductions. Display only.
+    function itemNotes(line, vatCents, discountCents) {
+        const notes = [];
+        if (line.taxExempt || line.scpwd) notes.push({ label: 'Tax Exempt', value: vatCents > 0 ? pesos(-vatCents) : '' });
+        if (line.scpwd)                   notes.push({ label: 'SC/PWD 20%', value: discountCents > 0 ? pesos(-discountCents) : '' });
+        return notes;
+    }
+
     // ---------- the printed / on-screen layout (monospaced, amounts right-aligned) ----------
     function line(label, amountText, width) {
         const w = width || RECEIPT_WIDTH;
@@ -152,6 +181,6 @@
 
     return {
         CURRENCY_SYMBOL, RECEIPT_WIDTH, toCents, fromCents, toFixed2, amountText, pesos, divRound,
-        computeReceipt, validateReceipt, allocate, itemDeductions, line, rule, totalsRows, totalsLines, breakdownLines
+        computeReceipt, validateReceipt, allocate, itemDeductions, splitDeductions, itemNotes, line, rule, totalsRows, totalsLines, breakdownLines
     };
 }));

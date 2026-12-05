@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="../css/audit.css">
 </head>
 <body class="confined-page">
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
 
     <aside class="sidebar" id="sidebar">
@@ -61,25 +62,25 @@
         <main class="page-content">
             <!-- Stats -->
             <div class="audit-stats">
-                <div class="audit-stat-card">
+                <div data-sk class="audit-stat-card">
                     <div>
                         <div class="audit-stat-label">Total Events</div>
                         <div class="audit-stat-value" id="stat-total">—</div>
                     </div>
                 </div>
-                <div class="audit-stat-card">
+                <div data-sk class="audit-stat-card">
                     <div>
-                        <div class="audit-stat-label">Logins Today</div>
+                        <div class="audit-stat-label">Sign-ins today</div>
                         <div class="audit-stat-value" id="stat-logins">—</div>
                     </div>
                 </div>
-                <div class="audit-stat-card">
+                <div data-sk class="audit-stat-card">
                     <div>
                         <div class="audit-stat-label">Edits Today</div>
                         <div class="audit-stat-value" id="stat-edits">—</div>
                     </div>
                 </div>
-                <div class="audit-stat-card">
+                <div data-sk class="audit-stat-card">
                     <div>
                         <div class="audit-stat-label">Deletions Today</div>
                         <div class="audit-stat-value" id="stat-deletes">—</div>
@@ -95,7 +96,7 @@
                 </div>
                 <select id="filter-action" class="form-control" style="width:auto">
                     <option value="">All Actions</option>
-                    <option value="LOGIN">Login</option>
+                    <option value="LOGIN">Sign in</option>
                     <option value="CREATE">Create</option>
                     <option value="UPDATE">Update</option>
                     <option value="CHANGE">Change</option>
@@ -137,11 +138,7 @@
                                 <th class="col-text sortable-col" data-sort-key="entity_id">Entity ID</th>
                             </tr>
                         </thead>
-                        <tbody id="audit-tbody">
-                            <tr><td colspan="6" class="text-center" style="padding:40px">
-                                <div class="spinner" style="margin:0 auto"></div>
-                            </td></tr>
-                        </tbody>
+                        <tbody id="audit-tbody"></tbody>
                     </table>
                 </div>
             </div>

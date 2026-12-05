@@ -53,7 +53,7 @@ const API = {
 
             if (res.status === 401) {
                 // Token expired/invalid/deactivated
-                Auth.logout(data?.message || 'Your session expired. Please log in again.');
+                Auth.logout(data?.message || 'Your session expired. Sign in again.');
                 return null;
             }
 
@@ -141,6 +141,7 @@ const Auth = {
     logout(reason) {
         localStorage.removeItem(CONFIG.TOKEN_KEY);
         localStorage.removeItem(CONFIG.USER_KEY);
+        try { PageState.clearAll(); } catch (e) { /* nothing to clear */ }
         // The POS category filter is remembered per browser tab
         try { sessionStorage.removeItem('pharmatrack_pos_category'); } catch (e) { /* nothing to clear */ }
         // sessionStorage (not a URL param) since this needs to survive exactly one...
@@ -275,7 +276,7 @@ const Nav = {
         this.buildUserInfo();
         this.highlightActive();
         this.applyRoleVisibility();
-        this.initMobileToggle();
+        this.initSidebarToggle();
         this.initLogout();
     },
 
@@ -290,8 +291,8 @@ const Nav = {
         const nameEl   = document.getElementById('header-user-name');
         const roleEl   = document.getElementById('header-user-role');
 
-        if (nameEl) nameEl.textContent = user.name;
-        if (roleEl) roleEl.textContent = roleLabelText;
+        if (nameEl) { nameEl.textContent = user.name; nameEl.setAttribute('data-ready', ''); }
+        if (roleEl) { roleEl.textContent = roleLabelText; roleEl.setAttribute('data-ready', ''); }
 
         ProfileNav.renderAvatar(user);
     },
@@ -334,35 +335,100 @@ const Nav = {
         });
     },
 
-    initMobileToggle() {
+    // The ONE mobile breakpoint lives in global.css (--bp-mobile). CSS media queries repeat its value; scripts read it here.
+    isMobile() {
+        const raw = getComputedStyle(document.documentElement).getPropertyValue('--bp-mobile');
+        const px  = parseInt(raw, 10) || 900;
+        return window.matchMedia(`(max-width: ${px}px)`).matches;
+    },
+
+    // The hamburger. Below the breakpoint it opens/closes the overlay drawer. Above it, it hides/shows the sidebar and
+    // remembers the choice for the signed-in user in this browser (one yes/no value, nothing sensitive).
+    sidebarKey() {
+        let id = 'guest';
+        try { id = (Auth.getUser() || {}).id ?? 'guest'; } catch (e) { /* no stored user */ }
+        return `pt_sidebar_collapsed_${id}`;
+    },
+
+    readCollapsed() {
+        try { return localStorage.getItem(this.sidebarKey()) === '1'; } catch (e) { return false; }
+    },
+
+    saveCollapsed(collapsed) {
+        try { localStorage.setItem(this.sidebarKey(), collapsed ? '1' : '0'); } catch (e) { /* storage blocked: it just is not remembered */ }
+    },
+
+    // aria-expanded always says whether the sidebar is on screen right now
+    syncMenuButton() {
+        const btn     = document.getElementById('btn-menu-toggle');
+        const sidebar = document.getElementById('sidebar');
+        if (!btn || !sidebar) return;
+        const shown = this.isMobile() ? sidebar.classList.contains('open') : !document.body.classList.contains('sidebar-collapsed');
+        btn.setAttribute('aria-expanded', shown ? 'true' : 'false');
+        btn.setAttribute('aria-label', shown ? 'Close navigation menu' : 'Open navigation menu');
+    },
+
+    initSidebarToggle() {
         const toggleBtn = document.getElementById('btn-menu-toggle');
         const sidebar   = document.getElementById('sidebar');
         const overlay   = document.getElementById('sidebar-overlay');
 
         if (!toggleBtn || !sidebar) return;
 
-        toggleBtn.addEventListener('click', () => this.openSidebar());
-        overlay?.addEventListener('click',   () => this.closeSidebar());
+        toggleBtn.setAttribute('aria-controls', 'sidebar');
+        toggleBtn.setAttribute('type', 'button');
+
+        // The saved state is applied with no sliding, so a page load never animates
+        document.body.classList.add('sidebar-no-anim');
+        document.body.classList.toggle('sidebar-collapsed', this.readCollapsed());
+        this.syncMenuButton();
+        requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('sidebar-no-anim')));
+
+        toggleBtn.addEventListener('click', () => {
+            if (this.isMobile()) {
+                if (sidebar.classList.contains('open')) this.closeSidebar(); else this.openSidebar();
+            } else {
+                const collapsed = !document.body.classList.contains('sidebar-collapsed');
+                document.body.classList.toggle('sidebar-collapsed', collapsed);
+                this.saveCollapsed(collapsed);
+                this.syncMenuButton();
+            }
+        });
+        overlay?.addEventListener('click', () => this.closeSidebar());
+
+        // Escape closes the drawer and puts the focus back on the button
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sidebar.classList.contains('open')) {
+                this.closeSidebar();
+                toggleBtn.focus();
+            }
+        });
 
         sidebar.querySelectorAll('.nav-item a[href]').forEach(link => {
             const href = link.getAttribute('href');
             if (!href || href === '#') return;
             link.addEventListener('click', () => {
-                if (window.matchMedia('(max-width: 768px)').matches) {
-                    this.closeSidebar();
-                }
+                if (this.isMobile()) this.closeSidebar();
             });
+        });
+
+        // Crossing the breakpoint: the drawer is for mobile only, so it never stays open on a wide window
+        window.addEventListener('resize', () => {
+            if (!this.isMobile() && sidebar.classList.contains('open')) this.closeSidebar();
+            else this.syncMenuButton();
         });
     },
 
     openSidebar() {
         document.getElementById('sidebar')?.classList.add('open');
         document.getElementById('sidebar-overlay')?.classList.add('active');
+        this.syncMenuButton();
     },
 
     closeSidebar() {
         document.getElementById('sidebar')?.classList.remove('open');
         document.getElementById('sidebar-overlay')?.classList.remove('active');
+        this.syncMenuButton();
     },
 
     initLogout() {
@@ -415,16 +481,16 @@ async function handleSignOut() {
     // Reads a server reply.
     const mayContinue = async (r) => {
         if (!r.reachable) {
-            await notice('Cannot Sign Out Right Now', { message: "Can't check your register right now. Sign out is unavailable until the connection returns." });
+            await notice('Cannot sign out right now', { message: "Can't check your register right now. Sign out is unavailable until the connection returns." });
             return false;
         }
-        if (r.status === 401) { Auth.logout(r.data?.message || 'Your session expired. Please log in again.'); return false; }
+        if (r.status === 401) { Auth.logout(r.data?.message || 'Your session expired. Sign in again.'); return false; }
         if (r.status === 409 && r.data?.reason === 'register_open') {
-            await notice('Close Your Register First', registerOpenContent(r.data));
+            await notice('Close your register first', registerOpenContent(r.data));
             return false;
         }
         if (r.status >= 200 && r.status < 300 && r.data?.success) return true;
-        await notice('Cannot Sign Out Right Now', { message: r.data?.message || 'Something went wrong. Please try again.' });
+        await notice('Cannot sign out right now', { message: r.data?.message || 'Could not sign out. Try again.' });
         return false;
     };
 
@@ -444,10 +510,10 @@ async function handleSignOut() {
                 <div class="dlg-alert info">Better: stay signed in, make sure you are online, and wait for the "waiting to sync" or "Pending Sales" note to disappear.</div>`;
     }
     const confirmed = await TypedConfirm.show({
-        title:        unsent > 0 ? 'Unsent Work on This Computer' : 'Sign Out',
+        title:        unsent > 0 ? 'Unsent work on this computer' : 'Sign out',
         message:      'Are you sure you want to sign out?',
         html,
-        confirmText:  unsent > 0 ? 'Sign Out Anyway' : 'Sign Out',
+        confirmText:  unsent > 0 ? 'Sign out anyway' : 'Sign out',
         severity:     'warning',
         finalMessage: unsent > 0
             ? 'Your unsent work stays on this computer until you sign in here again.'
@@ -836,6 +902,7 @@ const AlertsNav = {
         // Insert before the user info block so it sits to the left of the avatar
         const userBlock = headerRight.querySelector('.header-user');
         headerRight.insertBefore(wrap, userBlock || null);
+        headerRight.setAttribute('data-ready', '');   // the round placeholder is replaced by the real bell
 
         // Toggle open/close
         const bellBtn  = document.getElementById('notif-bell-btn');
@@ -901,11 +968,11 @@ const ProfileNav = {
         dropdown.id = 'profile-dropdown';
         dropdown.innerHTML = `
             <button class="profile-dropdown-item" id="btn-toggle-dark-mode" type="button">
-                <span>🌙 <span id="dark-mode-label">Dark Mode</span></span>
+                <span id="dark-mode-label">Dark mode</span>
                 <span class="profile-toggle-track" id="dark-mode-track"><span class="profile-toggle-thumb"></span></span>
             </button>
             <button class="profile-dropdown-item" id="btn-open-edit-profile" type="button">
-                ✏️ Edit Profile
+                Edit profile
             </button>`;
         wrap.appendChild(dropdown);
 
@@ -931,6 +998,7 @@ const ProfileNav = {
     renderAvatar(user) {
         const avatarEl = document.getElementById('header-avatar');
         if (!avatarEl) return;
+        avatarEl.setAttribute('data-ready', '');
         const avatarUrl = ProfileNav.safeAvatarUrl(user.avatar);
         if (avatarUrl) {
             avatarEl.style.backgroundImage    = `url(${avatarUrl})`;
@@ -954,14 +1022,20 @@ const ProfileNav = {
 const DarkMode = {
     KEY: 'pharmatrack_dark_mode',
 
-    init() {
-        const enabled = localStorage.getItem(this.KEY) === '1';
+    apply(enabled) {
         document.body.classList.toggle('dark-mode', enabled);
+        document.documentElement.classList.toggle('pt-dark', enabled);
+        window.dispatchEvent(new Event('pt-theme-change'));
+    },
+
+    init() {
+        const enabled = window.PTTheme ? PTTheme.isDark() : localStorage.getItem(this.KEY) === '1';
+        this.apply(enabled);
     },
 
     toggle() {
         const enabled = !document.body.classList.contains('dark-mode');
-        document.body.classList.toggle('dark-mode', enabled);
+        this.apply(enabled);
         localStorage.setItem(this.KEY, enabled ? '1' : '0');
         this.syncToggleUI();
     },
@@ -971,9 +1045,208 @@ const DarkMode = {
         const label = document.getElementById('dark-mode-label');
         const enabled = document.body.classList.contains('dark-mode');
         track?.classList.toggle('active', enabled);
-        if (label) label.textContent = enabled ? 'Dark Mode: On' : 'Dark Mode';
+        if (label) label.textContent = 'Dark mode';
+        const btn = document.getElementById('btn-toggle-dark-mode');
+        if (btn) {
+            btn.setAttribute('role', 'switch');
+            btn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+            btn.title = enabled ? 'Switch to light mode' : 'Switch to dark mode';
+        }
     }
 };
+
+// Skeleton loading placeholders (shared). Usage on a page:
+//   const sk = Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading inventory' });
+//   try { ...fetch... } finally { sk.stop(); }      // then render the data, the empty state or the error state as before
+// The skeleton shows at once (DELAY 0). Set DELAY to a number of ms to hide it briefly so quick loads never flash one.
+// Outer cards that are in the page markup carry data-sk (pure CSS, visible from the first paint); Skeleton.clear() removes it when the data is in.
+// stop() only removes skeleton markup that is still there, so it is safe to call before or after the real content is drawn.
+const Skeleton = {
+    _active: 0,
+    _timer:  null,
+    DELAY:  0,
+    WIDTHS: ['72%', '48%', '62%', '38%'],
+
+    line(width) { return `<span class="skeleton skeleton-line" style="width:${width || '100%'}"></span>`; },
+
+    // One grey bar of any size (a title, a label, a value, a button, a round badge)
+    bar(width, height, radius) {
+        return `<span class="skeleton" style="width:${width || '100%'};height:${height || '12px'}${radius ? ';border-radius:' + radius : ''}"></span>`;
+    },
+
+    // A soft box (the card itself) holding bars: extra = inline style for the box (for example a fixed height)
+    box(inner, extra) {
+        return `<div class="skeleton-box"${extra ? ` style="${extra}"` : ''}>${inner}</div>`;
+    },
+
+    block(height, width) {
+        return `<div class="skeleton skeleton-block" style="height:${height}${width ? ';width:' + width : ''}"></div>`;
+    },
+
+    // Rows with the same number of cells as the real table, so the columns do not jump when the data arrives
+    tableRows(cols, rows, label) {
+        let out = '';
+        for (let r = 0; r < rows; r++) {
+            let cells = '';
+            for (let c = 0; c < cols; c++) {
+                const w = this.WIDTHS[(r + c) % this.WIDTHS.length];
+                const lab = (r === 0 && c === 0) ? `<span class="sr-only" role="status">${label}</span>` : '';
+                cells += `<td>${lab}${this.line(w)}</td>`;
+            }
+            out += `<tr class="${this.DELAY ? 'skeleton-wait' : ''}" data-skeleton>${cells}</tr>`;
+        }
+        return out;
+    },
+
+    // scope(el): the same whole-area skeleton look for one region (a report tab) while its data loads. Returns { stop() }.
+    scope(el) {
+        if (!el) return { stop() {} };
+        el._skScope = (el._skScope || 0) + 1;
+        el.classList.add('pt-scope-loading');
+        el.setAttribute('aria-busy', 'true');
+        let done = false;
+        return {
+            stop() {
+                if (done) return; done = true;
+                el._skScope = Math.max(0, (el._skScope || 1) - 1);
+                if (!el._skScope) { el.classList.remove('pt-scope-loading'); el.removeAttribute('aria-busy'); }
+            }
+        };
+    },
+
+    // clear(scope): removes the data-sk look from outer cards. scope = a CSS selector, an element, or nothing (every card on the page).
+    clear(scope) {
+        const els = !scope ? document.querySelectorAll('[data-sk]') : (typeof scope === 'string' ? document.querySelectorAll(scope) : [scope]);
+        els.forEach(el => el.removeAttribute('data-sk'));
+        this.checkReady();
+    },
+
+    // The page-wide loading look (html.pt-loading) ends when no skeleton is running and no outer card is still marked
+    checkReady() {
+        if (this._active > 0 || document.querySelector('[data-sk]')) return;
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => {
+            if (this._active === 0 && !document.querySelector('[data-sk]')) document.documentElement.classList.remove('pt-loading');
+        }, 80);
+    },
+
+    // values(ids, label): turns existing text elements (stat cards, summary chips) into grey bars until stop() is called.
+    // The real text is written by the page as usual; stop() only removes the placeholder look.
+    values(ids, label) {
+        const els = ids.map(id => typeof id === 'string' ? document.getElementById(id) : id).filter(Boolean);
+        els.forEach(el => el.classList.add('skeleton-text'));
+        const first = els[0];
+        const self = this;
+        self._active++;
+        let note = null;
+        if (first && label) {
+            note = document.createElement('span');
+            note.className = 'sr-only';
+            note.setAttribute('role', 'status');
+            note.textContent = label;
+            first.parentNode.appendChild(note);
+        }
+        if (!this.DELAY) els.forEach(el => el.classList.add('skeleton-on'));
+        const timer = setTimeout(() => els.forEach(el => el.classList.add('skeleton-on')), this.DELAY);
+        let done = false;
+        return {
+            stop() {
+                clearTimeout(timer);
+                els.forEach(el => el.classList.remove('skeleton-text', 'skeleton-on'));
+                if (note) note.remove();
+                if (!done) { done = true; self._active--; self.checkReady(); }
+            }
+        };
+    },
+
+    // opts: kind 'table' (target is a <tbody>; rows = how many) or html (built with line/block, sized like the real region);
+    //       label = the one hidden line for screen readers; busy = the element that gets aria-busy (default: target); delay = ms
+    show(target, opts = {}) {
+        if (!target) return { stop() {} };
+        const label  = opts.label === undefined ? 'Loading' : opts.label;   // label: null = no hidden line (another label covers the region)
+        const busyEl = opts.busy || target;
+        const prev   = opts.restore ? target.innerHTML : null;               // restore: put the old content back if nothing replaced the placeholder
+        if (opts.kind === 'table') {
+            const table = target.closest('table');
+            // only the columns that are on screen (a hidden column would leave an extra cell)
+            const ths   = table ? Array.from(table.querySelectorAll('thead th')).filter(th => getComputedStyle(th).display !== 'none') : [];
+            const cols  = ths.length || opts.cols || 4;
+            target.innerHTML = this.tableRows(cols, opts.rows || 5, label);
+        } else {
+            target.innerHTML = `<div class="skeleton-wrap${this.DELAY ? ' skeleton-wait' : ''}" data-skeleton>${opts.html || this.block('80px')}${label ? `<span class="sr-only" role="status">${label}</span>` : ''}</div>`;
+        }
+        busyEl.setAttribute('aria-busy', 'true');
+        const self = this;
+        self._active++;
+        let done = false;
+        const timer = setTimeout(() => {
+            target.querySelectorAll('[data-skeleton]').forEach(el => el.classList.remove('skeleton-wait'));
+        }, opts.delay != null ? opts.delay : this.DELAY);
+        return {
+            stop() {
+                clearTimeout(timer);
+                target.querySelectorAll('[data-skeleton]').forEach(el => el.remove());
+                if (prev !== null && !target.hasChildNodes()) target.innerHTML = prev;
+                busyEl.removeAttribute('aria-busy');
+                if (!done) { done = true; self._active--; self.checkReady(); }
+            }
+        };
+    }
+};
+window.Skeleton = Skeleton;
+// Safety net: a card never stays grey if a page forgets to clear it (slow network, an error path)
+setTimeout(() => { Skeleton.clear(); document.documentElement.classList.remove('pt-loading'); document.querySelector('.header-right')?.setAttribute('data-ready', ''); }, 25000);
+// A page that never starts a skeleton still leaves the loading look shortly after it has loaded
+window.addEventListener('load', () => setTimeout(() => Skeleton.checkReady(), 1500));
+
+// Chart colors for light and dark mode. Chart.js draws on a canvas, so CSS cannot reach it:
+// the colors are read here from the current theme and applied when a chart is built and when the theme changes.
+const ChartTheme = {
+    isDark() { return document.body.classList.contains('dark-mode'); },
+
+    get() {
+        const d = this.isDark();
+        return {
+            text:        d ? '#c5c9d6' : '#495057',
+            grid:        d ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.05)',
+            marker:      d ? 'rgba(232,232,236,0.45)' : 'rgba(33,37,41,0.35)',
+            actual:      d ? '#6ea8fe' : '#0d6efd',
+            actualFill:  d ? 'rgba(110,168,254,0.15)' : 'rgba(13,110,253,0.1)',
+            forecast:    d ? '#f87171' : '#dc3545',
+            range:       d ? 'rgba(251,191,36,0.7)' : 'rgba(255,193,7,0.6)',
+            rangeFill:   d ? 'rgba(251,191,36,0.14)' : 'rgba(255,193,7,0.12)',
+            tipBg:       d ? '#262a3d' : 'rgba(0,0,0,0.8)',
+            tipBorder:   d ? '#40465f' : 'rgba(0,0,0,0)',
+            tipBorderW:  d ? 1 : 0
+        };
+    },
+
+    applyDefaults() {
+        if (typeof Chart === 'undefined') return;
+        const t = this.get();
+        Chart.defaults.color = t.text;
+        Chart.defaults.borderColor = t.grid;
+        const tip = Chart.defaults.plugins && Chart.defaults.plugins.tooltip;
+        if (tip) { tip.backgroundColor = t.tipBg; tip.borderColor = t.tipBorder; tip.borderWidth = t.tipBorderW; }
+    },
+
+    // Recolor charts that are already on screen (axis text, gridlines, tooltips) when the theme is switched
+    restyleAll() {
+        if (typeof Chart === 'undefined' || !Chart.instances) return;
+        this.applyDefaults();
+        const t = this.get();
+        Object.values(Chart.instances).forEach(ch => {
+            Object.values(ch.options.scales || {}).forEach(s => {
+                if (s.ticks) s.ticks.color = t.text;
+                if (s.grid)  s.grid.color  = t.grid;
+                if (s.title) s.title.color = t.text;
+            });
+            ch.update('none');
+        });
+    }
+};
+window.ChartTheme = ChartTheme;
+window.addEventListener('pt-theme-change', () => ChartTheme.restyleAll());
 
 // Edit Profile Modal - Name + profile picture.
 const EditProfileModal = {
@@ -989,9 +1262,9 @@ const EditProfileModal = {
         overlay.className = 'modal-overlay';
         overlay.id = 'edit-profile-modal';
         overlay.innerHTML = `
-            <div class="modal modal-sev modal-sev-info" style="max-width:380px">
+            <div class="modal modal-sev modal-sev-info modal-md">
                 <div class="modal-header">
-                    <h3>Edit Profile</h3>
+                    <h3>Edit profile</h3>
                     <button class="btn-close" id="btn-close-edit-profile">✕</button>
                 </div>
                 <div class="modal-body">
@@ -1202,7 +1475,7 @@ const EditProfileModal = {
             }
 
             btn.disabled = false;
-            btn.textContent = 'Save Changes';
+            btn.textContent = 'Save changes';
 
             if (!profileResult?.success) {
                 errEl.textContent = profileResult?.message || 'Could not update profile.';
@@ -1351,7 +1624,7 @@ const ChangePasswordOtpModal = {
         overlay.className = 'modal-overlay';
         overlay.id = 'change-password-otp-modal';
         overlay.innerHTML = `
-            <div class="modal modal-sev modal-sev-warning" style="max-width:380px">
+            <div class="modal modal-sev modal-sev-warning modal-sm">
                 <div class="modal-header">
                     <h3>Verify Password Change</h3>
                     <button class="btn-close" id="btn-close-change-pw-otp">✕</button>
@@ -1541,7 +1814,7 @@ const ChangeEmailOtpModal = {
         overlay.className = 'modal-overlay';
         overlay.id = 'change-email-otp-modal';
         overlay.innerHTML = `
-            <div class="modal modal-sev modal-sev-warning" style="max-width:380px">
+            <div class="modal modal-sev modal-sev-warning modal-sm">
                 <div class="modal-header">
                     <h3>Verify Email Change</h3>
                     <button class="btn-close" id="btn-close-change-email-otp">✕</button>
@@ -1748,6 +2021,26 @@ if (document.readyState === 'loading') {
     TableAlign.start();
 }
 
+// PageState: where the person was, kept for this browser tab only (sessionStorage), so a refresh brings them back to the same place.
+// Pages save with PageState.set(key, value) (a report tab, a selected product) or open a popup with Modal.open(id, { state }) and
+// register how to reopen it with PageState.onRestore(id, fn). Cleared on sign-out.
+const PageState = {
+    restorers: {},
+    key() { return 'pt_ui_' + (location.pathname.split('/').pop() || 'page'); },
+    read() { try { return JSON.parse(sessionStorage.getItem(this.key()) || '{}') || {}; } catch (e) { return {}; } },
+    write(o) { try { sessionStorage.setItem(this.key(), JSON.stringify(o)); } catch (e) { /* not remembered */ } },
+    set(k, v) { const o = this.read(); o[k] = v; this.write(o); },
+    get(k) { return this.read()[k]; },
+    del(k) { const o = this.read(); delete o[k]; this.write(o); },
+    onRestore(id, fn) { this.restorers[id] = fn; },
+    restore() {
+        const m = this.get('modal');
+        if (m && this.restorers[m.id]) { try { this.restorers[m.id](m.state || {}); } catch (e) { this.del('modal'); } }
+    },
+    clearAll() { try { Object.keys(sessionStorage).filter(k => k.startsWith('pt_ui_')).forEach(k => sessionStorage.removeItem(k)); } catch (e) { /* nothing to clear */ } }
+};
+window.PageState = PageState;
+
 const Modal = {
     // Every popup used to share one z-index, so which one painted on top depended...
     _z: 2000,
@@ -1763,6 +2056,7 @@ const Modal = {
         if (!el) return;
         this.bringToFront(el);
         el.classList.add('active');
+        if (options.state !== undefined) PageState.set('modal', { id, state: options.state });
         // options.focus: a selector (or element) to focus once the popup is really on screen; options.select selects its text
         if (options.focus) this.focusWhenVisible(el, options.focus, options.select);
     },
@@ -1807,9 +2101,11 @@ const Modal = {
     },
     close(id) {
         document.getElementById(id)?.classList.remove('active');
+        if (PageState.get('modal')?.id === id) PageState.del('modal');
     },
     closeAll() {
         document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+        PageState.del('modal');
     }
 };
 

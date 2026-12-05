@@ -232,6 +232,11 @@
 .item-tag.out-of-stock   { background: var(--gray-200);      color: var(--secondary); }
 .item-tag.expiring-soon  { background: var(--warning-light); color: #92400e; }
 .item-tag.expiring-3mo   { background: var(--info-light);    color: #0c7e9a; }
+
+/* Dark mode: hard-coded tag text and the light-pink removed-items row */
+body.dark-mode .item-tag.expiring-soon { color: var(--warning-text); }
+body.dark-mode .item-tag.expiring-3mo  { color: var(--badge-info-text); }
+body.dark-mode .removed-items-section .item-row { background: var(--danger-light); border-color: #5c2a31; }
 .item-tag.good           { background: var(--success-light); color: var(--success); }
 
 /* Removed Item No. section */

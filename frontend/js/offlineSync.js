@@ -72,7 +72,7 @@ class OfflineSync {
 
             banner = document.createElement('div');
             banner.id = 'offline-banner';
-            banner.textContent = 'Offline Mode';
+            banner.textContent = 'Offline mode';
 
             // Inserted BEFORE .header-right (not just appended)
             if (headerRight) {
@@ -270,7 +270,7 @@ class OfflineSync {
         const failedCount = results.filter(r => r.status === 'failed').length;
 
         if (syncedCount > 0) {
-            Toast.show(`${syncedCount} offline change${syncedCount === 1 ? '' : 's'} synced successfully!`, 'success');
+            Toast.show(`${syncedCount} offline change${syncedCount === 1 ? '' : 's'} synced.`, 'success');
         }
         if (failedCount > 0) {
             Toast.show(
@@ -778,7 +778,7 @@ const OfflineAPI = {
             return {
                 success: false,
                 offline: true,
-                message: 'Voids need an internet connection. Please reconnect and try again.'
+                message: 'Voids need an internet connection. Reconnect and try again.'
             };
         }
 
@@ -1032,7 +1032,7 @@ const SyncIssues = {
         overlay.className = 'modal-overlay';
         overlay.id = 'waiting-sync-modal';
         overlay.innerHTML = `
-            <div class="modal modal-sev modal-sev-info" style="max-width:520px">
+            <div class="modal modal-sev modal-sev-info modal-md">
                 <div class="modal-header">
                     <h3>Changes Waiting to Sync</h3>
                     <button class="btn-close" id="btn-close-waiting-sync">X</button>
@@ -1040,7 +1040,7 @@ const SyncIssues = {
                 <div class="modal-body" id="waiting-sync-body" style="max-height:62vh;overflow-y:auto"></div>
                 <div class="modal-footer">
                     <button class="btn btn-light" id="btn-close-waiting-sync-2">Close</button>
-                    <button class="btn btn-primary" id="btn-sync-waiting">Sync Now</button>
+                    <button class="btn btn-primary" id="btn-sync-waiting">Sync now</button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);
@@ -1054,10 +1054,10 @@ const SyncIssues = {
             }
             const btn = document.getElementById('btn-sync-waiting');
             btn.disabled = true;
-            btn.textContent = 'Syncing...';
+            btn.textContent = 'Syncing…';
             const outcome = await offlineSync.processSyncQueue();
-            if (outcome?.skipped === 'busy') Toast.show('A sync is already running. Please wait a moment.', 'warning');
-            btn.textContent = 'Sync Now';
+            if (outcome?.skipped === 'busy') Toast.show('A sync is already running. Wait a moment.', 'warning');
+            btn.textContent = 'Sync now';
             await this.refresh();
         });
     },
@@ -1068,7 +1068,7 @@ const SyncIssues = {
         const online = offlineSync.isOnline;
 
         const syncBtn = document.getElementById('btn-sync-waiting');
-        if (syncBtn && syncBtn.textContent !== 'Syncing...') syncBtn.disabled = !online || !items.length;
+        if (syncBtn && syncBtn.textContent !== 'Syncing…') syncBtn.disabled = !online || !items.length;
 
         if (!items.length) {
             body.innerHTML = `<p class="text-muted" style="text-align:center;padding:20px">Nothing is waiting. Every change has reached the server.</p>`;
@@ -1098,7 +1098,7 @@ const SyncIssues = {
             <p class="sync-issue-intro">
                 These changes are saved <b>on this computer only</b> \u2013 they have <b>not reached the server yet</b>,
                 so other computers will not see them. ${online
-                    ? 'The connection is working, so they are being sent now. If they do not disappear, tap <b>Sync Now</b>.'
+                    ? 'The connection is working, so they are being sent now. If they do not disappear, tap <b>Sync now</b>.'
                     : 'There is no connection right now. They will be sent <b>automatically</b> when it returns.'}
             </p>${cards.join('')}`;
     },
@@ -1221,14 +1221,14 @@ const SyncIssues = {
         overlay.className = 'modal-overlay';
         overlay.id = 'failed-sync-modal';
         overlay.innerHTML = `
-            <div class="modal modal-sev modal-sev-warning" style="max-width:520px">
+            <div class="modal modal-sev modal-sev-warning modal-md">
                 <div class="modal-header">
                     <h3>Changes That Were Not Saved</h3>
                     <button class="btn-close" id="btn-close-failed-sync">X</button>
                 </div>
                 <div class="modal-body" id="failed-sync-body" style="max-height:62vh;overflow-y:auto"></div>
                 <div class="modal-footer">
-                    <button class="btn btn-light" id="btn-dismiss-all-failed">Dismiss All</button>
+                    <button class="btn btn-light" id="btn-dismiss-all-failed">Dismiss all</button>
                     <button class="btn btn-primary" id="btn-close-failed-sync-2">Close</button>
                 </div>
             </div>`;
@@ -1238,9 +1238,9 @@ const SyncIssues = {
         document.getElementById('btn-close-failed-sync-2')?.addEventListener('click', () => Modal.close('failed-sync-modal'));
         document.getElementById('btn-dismiss-all-failed')?.addEventListener('click', async () => {
             const confirmed = await TypedConfirm.show({
-                title:       'Dismiss All',
+                title:       'Dismiss all',
                 message:     'Clear this list? None of these changes was saved, and dismissing removes them for good. Only do this after you have checked each one.',
-                confirmText: 'Dismiss All'
+                confirmText: 'Dismiss all'
             });
             if (!confirmed) return;
             // only THIS page's items - another page's issues are not touched
@@ -1289,7 +1289,7 @@ const SyncIssues = {
             btn.addEventListener('click', async () => {
                 // Dismissing throws the unsaved change away for good
                 const confirmed = await TypedConfirm.show({
-                    title:       'Dismiss This Item',
+                    title:       'Dismiss this item',
                     message:     'This change was never saved on the server. Dismissing removes it from this list for good.',
                     confirmText: 'Dismiss'
                 });

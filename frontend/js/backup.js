@@ -2,6 +2,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     if (!Auth.requireAuth(['super_admin'])) return;
 
+    let backupsLoadedOnce = false;   // placeholders are only for the first load; later refreshes keep the table on screen (declared here, above the first loadBackups() call)
     const tbody          = document.getElementById('backup-tbody');
     const backupBtn       = document.getElementById('btn-backup-now');
     const lastRunEl        = document.getElementById('backup-last-run');
@@ -78,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dateBtn.textContent = 'Backing up…';
         const result = await API.post('/backup/run-date', { start_date: start, end_date: end });
         dateBtn.disabled = false;
-        dateBtn.textContent = 'Back Up These Dates';
+        dateBtn.textContent = 'Back up these dates';
 
         if (result?.success) { Toast.show(result.message, 'success'); loadBackups(); }
         else Toast.show(result?.message || 'Backup failed.', 'error');
@@ -104,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await API.put('/backup/schedule', { time });
 
         saveScheduleBtn.disabled    = false;
-        saveScheduleBtn.textContent = 'Save Time';
+        saveScheduleBtn.textContent = 'Save time';
 
         if (result?.success) {
             Toast.show(result.message, 'success');
@@ -115,7 +116,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Load list
     async function loadBackups() {
+        const sk      = backupsLoadedOnce ? null : Skeleton.show(tbody, { kind: 'table', rows: 5, label: 'Loading backups' });
+        const skStats = backupsLoadedOnce ? null : Skeleton.values(['backup-last-run', 'backup-total-count'], null);
         const data = await API.get('/backup');
+        if (sk) sk.stop();
+        if (skStats) skStats.stop();
+        if (data?.success) backupsLoadedOnce = true;
 
         if (!data?.success) {
             Toast.show('Failed to load backups.', 'error');
@@ -175,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!allBackups.length) {
             tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted" style="padding:40px">
-                No backups yet. Click "Backup Now" to create the first one.</td></tr>`;
+                No backups yet. Click "Back up now" to create the first one.</td></tr>`;
             return;
         }
 
@@ -242,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await API.post('/backup/run', {});
 
         backupBtn.disabled    = false;
-        backupBtn.textContent = 'Backup Now';
+        backupBtn.textContent = 'Back up now';
 
         if (result?.success) {
             Toast.show(result.message, 'success');
@@ -255,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Restore
     async function confirmRestore(filename) {
         const confirmed = await TypedConfirm.show({
-            title:       'Restore This Backup?',
+            title:       'Restore this backup?',
             message:     `This will replace all your current data with this backup.\nA safety copy of what you have now will be saved first.\n\nContinue?`,
             confirmText: 'Restore',
             danger:      true,
@@ -268,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await API.post(`/backup/${encodeURIComponent(filename)}/restore`, {});
 
         if (result?.success) {
-            Toast.show('Restored successfully.', 'success');
+            Toast.show('Restored.', 'success');
             loadBackups();
         } else {
             Toast.show(result?.message || 'Restore failed.', 'error');
@@ -278,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Delete
     async function confirmDelete(filename) {
         const confirmed = await TypedConfirm.show({
-            title:       'Delete Backup',
+            title:       'Delete backup',
             message:     `Delete this backup? This cannot be undone.`,
             confirmText: 'Delete'
         });

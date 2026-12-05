@@ -144,32 +144,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // DOM References
-    const productGrid     = document.getElementById('product-grid');
     const posSearchBar    = document.getElementById('pos-search-bar');
     const searchInput     = document.getElementById('pos-search');
     const cartItemsEl     = document.getElementById('cart-items');
     const cartCountEl     = document.getElementById('cart-count');
-    const subtotalEl      = document.getElementById('cart-subtotal');
-    const discountEl      = document.getElementById('cart-discount-display');
-    const totalEl         = document.getElementById('cart-total');
+    const tdRowsEl        = document.getElementById('td-rows');        // Transaction Details: Subtotal ... TOTAL AMOUNT DUE
+    const tdBreakdownEl   = document.getElementById('td-breakdown');   // Transaction Details: VATable Sales, VAT, VAT-Exempt Sales
+    const totalEl         = document.getElementById('cart-total');     // the total shown on the mobile peek bar
     const changeEl        = document.getElementById('change-display');
     const discountToggle  = document.getElementById('discount-toggle');
     const tenderedInput   = document.getElementById('amount-tendered');
 
-    // Category filter (beside the search box)
-    const CATEGORY_STORAGE_KEY = 'pharmatrack_pos_category';
-    const categoryFilterEl      = document.getElementById('pos-category-filter');
-    const knownCategories      = new Set();
+    // The category dropdown is gone (there are no product cards to filter any more). A category an older version saved in this
+    // browser would otherwise keep narrowing the search without any way to see or clear it, so the saved value is removed.
+    try { sessionStorage.removeItem('pharmatrack_pos_category'); } catch (e) { /* storage unavailable */ }
 
     // The product list and the id of the latest reload: declared HERE, above the "Boot" lines, because loading starts there
     let allProducts = [];
     let loadTicket  = 0;
-    let   categoryFilter        = '';
-    try { categoryFilter = sessionStorage.getItem(CATEGORY_STORAGE_KEY) || ''; } catch (e) { /* no storage: starts on All */ }
     const checkoutBtn     = document.getElementById('btn-checkout');
     const clearCartBtn    = document.getElementById('btn-clear-cart');
     const voidBtn         = document.getElementById('btn-void');
 
+    let registerLoadedOnce = false;   // the placeholder is only for the first load; later refreshes keep the strip as it is (declared here, above the first loadCashSession() call)
     const registerStrip   = document.getElementById('register-strip');
     const registerBlocker = document.getElementById('register-blocker');
     const posLayout       = document.getElementById('pos-layout');
@@ -199,7 +196,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Boot
     loadCartFromStorage();
     loadPOSProducts();
-    loadCashSession();
+    // After a refresh, put the person back in the register window they had open
+    PageState.onRestore('open-register-modal',  () => { if (!currentCashSession) document.getElementById('btn-open-register')?.click(); });
+    PageState.onRestore('cash-in-modal',        () => { if (currentCashSession)  document.getElementById('btn-cash-in')?.click(); });
+    PageState.onRestore('cash-out-modal',       () => { if (currentCashSession)  document.getElementById('btn-cash-out')?.click(); });
+    PageState.onRestore('close-register-modal', () => { if (currentCashSession)  document.getElementById('btn-close-register')?.click(); });
+    loadCashSession().then(() => PageState.restore());
     restoreCartUI();
 
     // Changes the server refused...
@@ -231,8 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 btn.className   = 'pending-sales-banner' + (failed > 0 ? ' has-failed' : '');
                 btn.textContent = failed > 0
-                    ? `Pending Sales (${total}) - ${failed} failed`
-                    : `Pending Sales (${total})`;
+                    ? `Pending sales (${total}) - ${failed} failed`
+                    : `Pending sales (${total})`;
             } else if (btn) {
                 btn.remove();
             }
@@ -244,16 +246,16 @@ document.addEventListener('DOMContentLoaded', () => {
             overlay.className = 'modal-overlay';
             overlay.id = 'pending-sales-modal';
             overlay.innerHTML = `
-                <div class="modal modal-sev modal-sev-warning" style="max-width:520px">
+                <div class="modal modal-sev modal-sev-warning modal-md">
                     <div class="modal-header">
-                        <h3>Pending Sales</h3>
+                        <h3>Pending sales</h3>
                         <button class="btn-close" id="btn-close-pending-sales">X</button>
                     </div>
                     <div class="modal-body" id="pending-sales-body" style="max-height:60vh;overflow-y:auto"></div>
                     <div class="modal-footer pending-sales-footer">
                         <span class="pending-sales-status" id="pending-sales-status"></span>
                         <button class="btn btn-light" id="btn-close-pending-sales-2">Close</button>
-                        <button class="btn btn-primary" id="btn-sync-all-pending">Sync All</button>
+                        <button class="btn btn-primary" id="btn-sync-all-pending">Sync all</button>
                     </div>
                 </div>`;
             document.body.appendChild(overlay);
@@ -274,9 +276,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (newId != null) this.runSync({ id: newId });
                 } else if (btn.classList.contains('btn-pending-dismiss')) {
                     const ok = await TypedConfirm.show({
-                        title:       'Dismiss This Sale',
+                        title:       'Dismiss this sale',
                         message:     'This sale was never recorded. Dismissing removes it from this list for good, so only do it if the sale was handled another way.',
-                        confirmText: 'Dismiss Sale'
+                        confirmText: 'Dismiss sale'
                     });
                     if (!ok) return;
                     await OfflineAPI.clearFailedSync(id);
@@ -310,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('pending-sales-body')?.querySelectorAll('button')
                 .forEach(b => { b.disabled = isBusy; });
             const all = document.getElementById('btn-sync-all-pending');
-            if (all) { all.disabled = isBusy; all.textContent = isBusy ? 'Syncing...' : 'Sync All'; }
+            if (all) { all.disabled = isBusy; all.textContent = isBusy ? 'Syncing…' : 'Sync all'; }
         },
 
         // Syncs one queued sale (id given) or everything queued (no id)
@@ -422,7 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const removedVoids = await OfflineAPI.purgeStoredVoidRequests();
             if (removedVoids > 0) {
                 Toast.show(
-                    `${removedVoids} offline void request${removedVoids === 1 ? ' was' : 's were'} removed for security. Voids now need an internet connection - please redo ${removedVoids === 1 ? 'it' : 'them'} online.`,
+                    `${removedVoids} offline void request${removedVoids === 1 ? ' was' : 's were'} removed for security. Voids now need an internet connection. Redo ${removedVoids === 1 ? 'it' : 'them'} online.`,
                     'warning'
                 );
             }
@@ -448,8 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mine !== loadTicket || !data?.success) return;      // a newer reload exists: this answer is stale
 
         allProducts = data.data;
-        refreshCategoryOptions();
-        renderProductGrid(visibleProducts());
+        refreshSuggestions();
     }
 
     // ONE matcher for the cards and the dropdown: the name, generic name, a batch number or the barcode CONTAINS what was typed
@@ -466,57 +467,69 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof ProductsChanged !== 'undefined') ProductsChanged.listen(() => loadPOSProducts());
     setInterval(() => { if (document.visibilityState === 'visible') loadPOSProducts(); }, 60000);
 
-    // Category filter - A dropdown after the search box.
-    const categoryTokens = (value) => String(value ?? '').split('|').map(s => s.trim()).filter(Boolean);
-
-    function visibleProducts() {
-        let list = allProducts.filter(p => matchProduct(p, searchInput ? searchInput.value : ''));
-        if (!categoryFilter) return list;
-        const want = categoryFilter.toLowerCase();
-        return list.filter(p => categoryTokens(p.category).some(c => c.toLowerCase() === want));
+    // The products the search can offer: all of them
+    function categoryProducts() {
+        return allProducts;
     }
 
-    function saveCategoryFilter() {
-        try {
-            if (categoryFilter) sessionStorage.setItem(CATEGORY_STORAGE_KEY, categoryFilter);
-            else                sessionStorage.removeItem(CATEGORY_STORAGE_KEY);
-        } catch (e) { /* storage unavailable */ }
-    }
-
-    function refreshCategoryOptions() {
-        if (!categoryFilterEl) return;
-        allProducts.forEach(p => categoryTokens(p.category).forEach(c => knownCategories.add(c)));
-
-        const names = [...knownCategories].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-
-        // A remembered category that no longer exists
-        if (categoryFilter) {
-            const match = names.find(n => n.toLowerCase() === categoryFilter.toLowerCase());
-            if (match !== categoryFilter) { categoryFilter = match || ''; saveCategoryFilter(); }
+    // The list under the search box is built from the products above: when they change while someone is typing, redraw it
+    function refreshSuggestions() {
+        if (searchInput && searchInput.value.trim() && document.activeElement === searchInput) {
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
-
-        categoryFilterEl.innerHTML = '<option value="">All Categories</option>' +
-            names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
-        categoryFilterEl.value = categoryFilter;
-        categoryFilterEl.classList.toggle('is-filtering', !!categoryFilter);
     }
-
-    categoryFilterEl?.addEventListener('change', () => {
-        categoryFilter = categoryFilterEl.value;
-        categoryFilterEl.classList.toggle('is-filtering', !!categoryFilter);
-        saveCategoryFilter();
-        renderProductGrid(visibleProducts());
-    });
 
     // CASH REGISTER (Opening Cash / Cash In-Out / Close Register)
     async function loadCashSession() {
-        const data = await OfflineAPI.get('/pos/cash-session/current');
+        const stripSkHost = registerLoadedOnce ? null : document.getElementById('register-strip-skeleton');
+        // The covers show at once (the two panel hosts are visible in pos.html from the first paint)
+        const covers = [];
+        const cover = (host, html, label) => {
+            if (!host) return;
+            host.classList.remove('hidden');
+            covers.push({ host, sk: Skeleton.show(host, { html, label }) });
+        };
+        if (stripSkHost) stripSkHost.classList.remove('hidden');
+        const regSk = Skeleton.show(stripSkHost, { html: Skeleton.block('28px', '60%'), label: 'Loading register' });
+        if (!registerLoadedOnce) {
+            const B = (w, h, r) => Skeleton.bar(w, h, r);
+            const between = (a, b) => `<div class="skeleton-between">${a}${b}</div>`;
+            const cartRow = `<div class="skeleton-between" style="gap:12px"><div class="skeleton-stack" style="flex:1;gap:8px">${B('55%', '13px')}${B('28%', '10px')}</div>${B('96px', '30px', '6px')}${B('52px', '13px')}</div>`;
+            // Checkout: title row with the count circle, the search bar, then the cart area
+            cover(document.getElementById('pos-skel-left'),
+                `<div class="ps-head" style="padding-bottom:4px">${between(B('34%', '18px'), B('24px', '24px', '50%'))}</div>` +
+                `<div style="padding:8px 16px 14px;flex-shrink:0">${B('100%', '46px', '8px')}</div>` +
+                `<div class="ps-sec ps-grow"><div class="skeleton-stack" style="gap:20px">${cartRow}${cartRow}${cartRow}</div></div>`,
+                'Loading checkout');
+            // Transaction details: title and divider on top, totals, a flexible gap, then Discount/Amount Paid, Change, Clear/Checkout and Void at the bottom
+            const row = (l, v) => between(B(l, '12px'), B(v, '12px'));
+            const field = `<div class="skeleton-stack" style="gap:6px">${B('46%', '11px')}${B('100%', '44px', '8px')}</div>`;
+            cover(document.getElementById('pos-skel-right'),
+                `<div class="ps-head" style="border-bottom:1px solid var(--gray-200)">${between(B('52%', '16px'), B('64px', '16px'))}</div>` +
+                `<div class="ps-sec" style="border-top:none"><div class="skeleton-stack" style="gap:12px">${row('26%', '22%')}${row('14%', '18%')}${row('22%', '18%')}${between(B('18%', '16px'), B('30%', '18px'))}</div></div>` +
+                `<div class="ps-grow"></div>` +
+                `<div class="ps-sec"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${field}${field}</div></div>` +
+                `<div class="ps-sec">${row('20%', '24%')}</div>` +
+                `<div style="display:flex;gap:8px;padding:10px 14px;flex-shrink:0">${B('34%', '46px', '8px')}${B('66%', '46px', '8px')}</div>` +
+                `<div style="padding:0 14px 16px;flex-shrink:0">${B('100%', '46px', '8px')}</div>`,
+                'Loading transaction details');
+        }
+        let data;
+        try { data = await OfflineAPI.get('/pos/cash-session/current'); }
+        finally {
+            regSk.stop(); stripSkHost?.classList.add('hidden');
+            covers.forEach(c => { c.sk.stop(); c.host.classList.add('hidden'); c.host.classList.remove('skeleton-wait'); });
+        }
+        registerLoadedOnce = true;
         currentCashSession = data?.success ? data.data : null;
         renderRegisterUI();
     }
 
     function renderRegisterUI() {
         if (!registerStrip || !registerBlocker || !posLayout) return;
+        document.body.classList.toggle('register-open', !!currentCashSession);
+        // Remembered so the next page load shows the right skeleton (open layout or closed-register card)
+        try { localStorage.setItem('pt_register_open_' + ((Auth.getUser() || {}).id ?? 'guest'), currentCashSession ? '1' : '0'); } catch (e) { /* not remembered */ }
 
         if (currentCashSession) {
             registerStrip.classList.remove('hidden');
@@ -547,7 +560,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-open-register')?.addEventListener('click', () => {
         const input = document.getElementById('open-register-amount');
         if (input) input.value = '';
-        Modal.open('open-register-modal', { focus: '#open-register-amount' });
+        Modal.open('open-register-modal', { focus: '#open-register-amount', state: {} });
     });
 
     // Quick-cash buttons: each button ADDS its amount to the box, and Clear empties it. Open Register AND Close Register use this.
@@ -594,9 +607,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const confirmed = await ConfirmDialog.show({
-            title:       'Open Register',
+            title:       'Open register',
             message:     `Open your register with ${Fmt.currency(amount)}?`,
-            confirmText: 'Open Register',
+            confirmText: 'Open register',
             danger:      false
         });
         if (!confirmed) return;
@@ -626,7 +639,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (result?.message?.toLowerCase().includes('credentials')) {
-                    promptMessage = `${result.message} Please try again.`;
+                    promptMessage = `${result.message} Try again.`;
                     continue;
                 }
 
@@ -663,7 +676,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-cash-in')?.addEventListener('click', () => {
         document.getElementById('cash-in-amount').value = '';
         document.getElementById('cash-in-reason').value = '';
-        Modal.open('cash-in-modal');
+        Modal.open('cash-in-modal', { state: {} });
     });
 
     const confirmCashIn = Inputs.once(() => handleCashMovement('CASH_IN'));
@@ -673,7 +686,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-cash-out')?.addEventListener('click', () => {
         document.getElementById('cash-out-amount').value = '';
         document.getElementById('cash-out-reason').value = '';
-        Modal.open('cash-out-modal');
+        Modal.open('cash-out-modal', { state: {} });
     });
 
     const confirmCashOut = Inputs.once(() => handleCashMovement('CASH_OUT'));
@@ -700,9 +713,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Standard confirmation, same as everywhere else in the app
         const confirmed = await ConfirmDialog.show({
-            title:       isIn ? 'Confirm Cash In' : 'Confirm Cash Out',
+            title:       isIn ? 'Confirm cash in' : 'Confirm cash out',
             message:     `${Fmt.currency(amount)}\nReason: ${reason}`,
-            confirmText: isIn ? 'Add Cash' : 'Remove Cash',
+            confirmText: isIn ? 'Add cash' : 'Remove cash',
             severity:    isIn ? 'success' : 'warning'
         });
         if (!confirmed) return;
@@ -733,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (result?.message?.toLowerCase().includes('credentials')) {
-                    promptMessage = `${result.message} Please try again.`;
+                    promptMessage = `${result.message} Try again.`;
                     continue;
                 }
 
@@ -763,9 +776,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const pending = await OfflineAPI.getPendingCheckoutCount(Auth.getUser()?.id);
         if (pending.total > 0) {
             const openList = await ConfirmDialog.show({
-                title:       'Sales Still Pending',
+                title:       'Sales still pending',
                 message:     `${pending.total} sale${pending.total === 1 ? ' has' : 's have'} not been recorded on the server yet${pending.failed ? ` (${pending.failed} failed)` : ''}. Sync ${pending.total === 1 ? 'it' : 'them'} before closing the register, or the drawer total will not match.`,
-                confirmText: 'Open Pending Sales',
+                confirmText: 'Open pending sales',
                 severity:    'warning'
             });
             if (openList) PendingPanel.openModal();
@@ -779,15 +792,15 @@ document.addEventListener('DOMContentLoaded', () => {
         summaryEl.innerHTML = `
             <div class="crs-row"><span>Opening Cash</span><span>${Fmt.currency(currentCashSession.opening_cash)}</span></div>
             <div class="crs-row"><span>Cash Sales</span><span>${Fmt.currency(currentCashSession.cash_sales)}</span></div>
-            <div class="crs-row"><span>Cash In</span><span>+${Fmt.currency(currentCashSession.cash_in)}</span></div>
-            <div class="crs-row"><span>Cash Out</span><span>-${Fmt.currency(currentCashSession.cash_out)}</span></div>
+            <div class="crs-row"><span>Cash in</span><span>+${Fmt.currency(currentCashSession.cash_in)}</span></div>
+            <div class="crs-row"><span>Cash out</span><span>-${Fmt.currency(currentCashSession.cash_out)}</span></div>
             <div class="crs-row crs-total"><span>Expected Cash</span><span>${Fmt.currency(currentCashSession.expected_cash)}</span></div>
         `;
         actualInput.value = '';
         varianceEl.textContent = '';
         varianceEl.className = 'close-reg-variance';
 
-        Modal.open('close-register-modal', { focus: '#close-register-actual' });
+        Modal.open('close-register-modal', { focus: '#close-register-actual', state: {} });
     });
 
     // Live variance preview as the cashier types the actual counted cash
@@ -825,9 +838,9 @@ document.addEventListener('DOMContentLoaded', () => {
             : `Shortage of ${Fmt.currency(Math.abs(variance))}`;
 
         const confirmed = await ConfirmDialog.show({
-            title:       'Confirm Close Register',
+            title:       'Confirm close register',
             message:     `Actual cash counted: ${Fmt.currency(actual)}\nExpected: ${Fmt.currency(currentCashSession.expected_cash)}\n${varianceLabel}\n\nThis cannot be undone.`,
-            confirmText: 'Close Register',
+            confirmText: 'Close register',
             severity:    variance === 0 ? 'success' : 'warning'
         });
         if (!confirmed) return;
@@ -856,7 +869,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (result?.message?.toLowerCase().includes('credentials')) {
-                    promptMessage = `${result.message} Please try again.`;
+                    promptMessage = `${result.message} Try again.`;
                     continue;
                 }
 
@@ -879,15 +892,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('btn-confirm-close-register')?.addEventListener('click', confirmCloseRegister);
 
-    // Product search: it filters the list already loaded in the browser (no request, so no waiting either)
-    searchInput?.addEventListener('input', () => renderProductGrid(visibleProducts()));
-
-    // Suggestions read from whatever `allProducts` currently holds. They match the product NAME or its BARCODE.
-    // Arrow to a suggestion and press Enter (or click it): the product goes straight into the cart.
+    // Product search: the list under the search box filters the products already loaded in the browser (no request, so no
+    // waiting either). It matches the name, generic name, a batch number or the barcode.
+    // Arrow to a result and press Enter (or click it): the product goes straight into the cart.
     SearchSuggest.attach(searchInput, {
-        getItems:    () => allProducts,
+        getItems:    categoryProducts,
         getLabel:    p => p.name,
-        matchItem:   matchProduct,        // the SAME matcher the cards use
+        matchItem:   matchProduct,
+        maxResults:  50,                  // this list is now the only way to find a product by name, so it is longer than the usual 8
         getSubLabel: p => `${Fmt.currency(p.price)} · Stock: ${p.stock_quantity}`,
         onSelect:    (p) => {
             addToCart(p, 1);
@@ -895,35 +907,6 @@ document.addEventListener('DOMContentLoaded', () => {
             searchInput.dispatchEvent(new Event('input', { bubbles: true }));   // closes the list and shows every product again
         }
     });
-
-    // Render product cards - No status tags (expired/low-stock/near-expiry)
-    function renderProductGrid(products) {
-        if (!productGrid) return;
-
-        productGrid.innerHTML = products.map(p => {
-            const isOOS     = p.stock_status === 'out_of_stock';
-            const cardClass = isOOS ? 'out-of-stock' : '';
-
-            return `
-            <div class="product-card ${cardClass}"
-                 data-id="${p.id}"
-                 title="${isOOS ? 'Sold out' : 'Click to add'}">
-                <div class="p-name">${escHtml(p.name)}</div>
-                <div class="p-generic text-muted">${p.generic_name ? escHtml(p.generic_name) : '&nbsp;'}</div>
-                <div class="p-price">${Fmt.currency(p.price)}</div>
-                <div class="p-stock">Stock: ${p.stock_quantity} ${p.unit || 'pcs'}</div>
-            </div>`;
-        }).join('') || '<div class="text-center text-muted" style="padding:40px;grid-column:1/-1">No products found.</div>';
-
-        // Add click listeners
-        productGrid.querySelectorAll('.product-card:not(.out-of-stock)').forEach(card => {
-            card.addEventListener('click', () => {
-                const id      = parseInt(card.dataset.id);
-                const product = allProducts.find(p => p.id === id);
-                if (product) addToCart(product);
-            });
-        });
-    }
 
     // Add to cart - Expired batches are never returned by the backend at all
     function addToCart(product, qty = 1) {
@@ -953,23 +936,31 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cart.isEmpty) {
             cartItemsEl.innerHTML = `
                 <div class="cart-empty">
-                    <span>Cart is empty</span>
+                    <strong>Cart is empty</strong>
+                    <span>Scan a barcode or search above to add a product.</span>
                 </div>`;
         } else {
-            // Each ticked row shows what IT saves (its VAT exemption + its 20%), nudged by at most a cent so that the rows
-            // add up exactly to the receipt's total deduction (the receipt-level amount is the authority)
+            // Each ticked row shows what IT takes off (VAT removed | SC/PWD 20%), split from the receipt-level amounts so that
+            // the rows add up exactly to them (the receipt-level amounts stay the authority; this is display only)
             const spLines  = cart.items.map(i => ({
                 grossCents: Money.toCents(i.product.price) * i.quantity,
                 taxExempt:  Number(i.product.is_tax_exempt) === 1,
                 scpwd:      cart.discountEnabled || i.seniorPwd === true
             }));
-            const spTotal  = Money.computeReceipt(spLines).totalDeduction;
-            const spOwn    = spLines.map(l => (l.scpwd ? Money.computeReceipt([l]).totalDeduction : 0));
-            const spShares = spTotal > 0 ? Money.allocate(spTotal, spOwn) : spOwn.map(() => 0);
+            const spSplit = Money.splitDeductions(spLines);
+            const saveText = (idx) => {
+                const parts = [];
+                if (spSplit.vat[idx] > 0)      parts.push(`VAT &minus;${Money.pesos(spSplit.vat[idx])}`);
+                if (spSplit.discount[idx] > 0) parts.push(`SC/PWD &minus;${Money.pesos(spSplit.discount[idx])}`);
+                return parts.join(' | ');
+            };
             cartItemsEl.innerHTML = cart.items.map((item, idx) => `
                 <div class="cart-item">
                     <div class="cart-item-info">
-                        <div class="cart-item-name">${escHtml(item.product.name)}</div>
+                        <div class="cart-item-namerow">
+                            <div class="cart-item-name">${escHtml(item.product.name)}</div>
+                            ${(spLines[idx].taxExempt || spLines[idx].scpwd) ? '<span class="cart-item-taxex">Tax Exempt</span>' : ''}
+                        </div>
                         <div class="cart-item-price">${Fmt.currency(item.product.price)} each</div>
                         <div class="cart-item-sp-row">
                             <label class="cart-item-sp${(cart.discountEnabled || item.seniorPwd) ? ' active' : ''}${cart.discountEnabled ? ' locked' : ''}"
@@ -978,8 +969,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                        ${(cart.discountEnabled || item.seniorPwd) ? 'checked' : ''} ${cart.discountEnabled ? 'disabled' : ''}>
                                 Senior/PWD 20%
                             </label>
-                            ${spLines[idx].scpwd ? `<span class="cart-item-save" title="Amount lessened on this item (VAT exemption + 20% discount)">−${Fmt.currency(spShares[idx] / 100)}</span>` : ''}
-                            ${spLines[idx].taxExempt ? '<span class="cart-item-taxex">Tax Exempt</span>' : ''}
+                            ${(spLines[idx].scpwd && saveText(idx)) ? `<span class="cart-item-save" title="Amount taken off this item">${saveText(idx)}</span>` : ''}
                         </div>
                     </div>
                     <div class="cart-item-controls">
@@ -1033,8 +1023,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Update counts and totals
         if (cartCountEl)  cartCountEl.textContent  = cart.items.reduce((s, i) => s + i.quantity, 0);
-        if (subtotalEl)   subtotalEl.textContent    = Fmt.currency(cart.subtotal);
-        if (discountEl)   discountEl.textContent    = Fmt.currency(cart.discount);
+        // Transaction Details: the SAME rows the Confirm Checkout box and the receipt show, straight from the shared money module
+        const calc = cart._calc();
+        if (tdRowsEl) {
+            tdRowsEl.innerHTML = Money.totalsRows(calc).filter(x => x.kind !== 'rule').map(x =>
+                `<div class="totals-row${x.kind === 'grand' ? ' total-final' : ''}"><span>${x.label}</span><span>${x.value}</span></div>`
+            ).join('');
+        }
+        if (tdBreakdownEl) {
+            tdBreakdownEl.innerHTML = `
+                <div class="td-breakdown-title">VAT BREAKDOWN</div>
+                <div class="totals-row"><span>VATable Sales</span><span>${Money.pesos(calc.vatableSales)}</span></div>
+                <div class="totals-row"><span>VAT (12%)</span><span>${Money.pesos(calc.vat)}</span></div>
+                <div class="totals-row"><span>VAT-Exempt Sales</span><span>${Money.pesos(calc.vatExemptSales)}</span></div>`;
+        }
         if (totalEl)      totalEl.textContent       = Fmt.currency(cart.total);
 
         updateChange();
@@ -1145,7 +1147,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearCartBtn?.addEventListener('click', async () => {
         if (cart.isEmpty) return;
         const confirmed = await ConfirmDialog.show({
-            title: 'Clear Cart',
+            title: 'Clear cart',
             message: 'Remove all items from the cart?',
             confirmText: 'Clear',
             severity: 'warning'
@@ -1157,12 +1159,27 @@ document.addEventListener('DOMContentLoaded', () => {
     let voidCandidates = []; // full list from the server, filtered client-side...
 
     voidBtn?.addEventListener('click', async () => {
-        const candidates = await OfflineAPI.get('/pos/void-candidates');
+        // A fast load opens the list with the sales, as before. A slow one opens it with placeholder rows after a short delay.
+        const voidListBody = document.getElementById('void-list-body');
+        const voidModalEl  = document.getElementById('void-list-modal');
+        let voidSk = null, openedEarly = false;
+        const earlyOpen = setTimeout(() => {
+            openedEarly = true;
+            const row = '<div class="skeleton skeleton-block" style="height:64px"></div>';
+            voidSk = Skeleton.show(voidListBody, { html: `<div style="display:grid;gap:10px">${row}${row}${row}</div>`, label: 'Loading sales', delay: 0 });
+            Modal.open('void-list-modal');
+        }, Skeleton.DELAY);
+
+        let candidates;
+        try { candidates = await OfflineAPI.get('/pos/void-candidates'); }
+        finally { clearTimeout(earlyOpen); if (voidSk) voidSk.stop(); }
 
         if (!candidates?.success || !candidates.data?.length) {
+            if (openedEarly) Modal.close('void-list-modal');
             Toast.show('No transaction from the last month available to void.', 'info');
             return;
         }
+        if (openedEarly && !voidModalEl?.classList.contains('active')) return;   // closed while it was loading
 
         voidCandidates = candidates.data;
         const voidSearchInput = document.getElementById('void-search');
@@ -1207,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <div class="void-list-item-items">${chips}${more}</div>
                 <div class="void-list-item-actions">
-                    <button class="btn btn-danger btn-sm btn-void-this" data-id="${order.id}">Void This Transaction</button>
+                    <button class="btn btn-danger btn-sm btn-void-this" data-id="${order.id}">Void this transaction</button>
                     <button class="btn btn-light btn-sm btn-partial-void" data-id="${order.id}">Partial Void</button>
                 </div>
             </div>`;
@@ -1238,7 +1255,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (order.cash_session_id && Number(order.cash_session_id) === Number(currentCashSession.id)) return '';
         const expected = Number(currentCashSession.expected_cash) || 0;
         if (amount > expected + 0.004) {
-            return `<div class="dlg-alert danger">Your drawer is expected to hold only ${Fmt.currency(expected)}, so a refund of ${Fmt.currency(amount)} will be refused. Add cash with Cash In first.</div>`;
+            return `<div class="dlg-alert danger">Your drawer is expected to hold only ${Fmt.currency(expected)}, so a refund of ${Fmt.currency(amount)} will be refused. Add cash with "Cash in" first.</div>`;
         }
         return `<div class="dlg-alert info">This sale was rung up in another register. The refund of ${Fmt.currency(amount)} will be recorded as money out of your register.</div>`;
     }
@@ -1281,16 +1298,15 @@ document.addEventListener('DOMContentLoaded', () => {
             ${refundNoticeHtml(order, order.total)}
             <div class="dlg-alert danger">This restores stock and cannot be undone.</div>`;
 
-        // Typed CONFIRM comes FIRST, then (for a Pharmacist) the manager's approval
+        // The normal Confirm / Cancel dialog comes FIRST, then (for a Pharmacist) the manager's approval by ID
         const isCashier = Auth.getUser()?.role === 'cashier';
 
-        const confirmed = await TypedConfirm.show({
+        const confirmed = await ConfirmDialog.show({
             title:        `Void ${order.order_number}?`,
             message:      `Total: ${Fmt.currency(order.total)}\n${itemsList}\n${warningLine}\nThis restores stock and cannot be undone.`,
-            html:         voidHtml,
-            confirmText:  'Void Transaction',
-            finalMessage: `You are about to void ${order.order_number}. Its stock is restored and this cannot be undone.` +
-                          (isCashier ? '\n\nNext, an Admin or Owner will be asked to approve.' : '')
+            html:         voidHtml + (isCashier ? '<div class="dlg-alert info">Next, an Admin or Owner will be asked to approve.</div>' : ''),
+            confirmText:  'Void transaction',
+            danger:       true
         });
 
         if (!confirmed) return;
@@ -1323,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (result?.message?.toLowerCase().includes('credentials')) {
                     // Wrong email/password or not an admin/owner - let them retry
-                    promptMessage = `${result.message} Please try again.`;
+                    promptMessage = `${result.message} Try again.`;
                     continue;
                 }
 
@@ -1363,7 +1379,7 @@ document.addEventListener('DOMContentLoaded', () => {
             overlay.className = 'modal-overlay';
             overlay.id = 'partial-void-modal';
             overlay.innerHTML = `
-                <div class="modal modal-sev modal-sev-warning" style="max-width:520px">
+                <div class="modal modal-sev modal-sev-warning modal-md">
                     <div class="modal-header">
                         <h3 id="partial-void-title">Partial Void</h3>
                         <button class="btn-close" id="btn-close-partial-void">X</button>
@@ -1371,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="modal-body" id="partial-void-body" style="max-height:65vh;overflow-y:auto"></div>
                     <div class="modal-footer">
                         <button class="btn btn-light" id="btn-cancel-partial-void">Cancel</button>
-                        <button class="btn btn-danger" id="btn-confirm-partial-void" disabled>Void Selected Items</button>
+                        <button class="btn btn-danger" id="btn-confirm-partial-void" disabled>Void selected items</button>
                     </div>
                 </div>`;
             document.body.appendChild(overlay);
@@ -1462,7 +1478,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const rows = items.map(i => {
                 const v = this.qty.get(i.id) || 0;
                 const batch = nameCount.get(i.product_name) > 1 && i.batch_number ? ` <span class="pv-batch">(batch ${escHtml(i.batch_number)})</span>` : '';
-                const chosen = Math.min(i.quantity, Math.max(1, this.pick.get(i.id) || 1));
+                // The box starts at the most that can still be voided on this line (what is on the receipt now: sold minus earlier voids)
+                const chosen = Math.min(i.quantity, Math.max(1, this.pick.has(i.id) ? (this.pick.get(i.id) || 1) : i.quantity));
                 // A number box on EVERY row. Sold once: fixed at 1 with no arrows. Sold more than once: 1 up to what was sold, with arrows.
                 const qtyBox = i.quantity > 1
                     ? `<input type="number" class="pv-qty-input" data-id="${i.id}" min="1" max="${i.quantity}" step="1" value="${chosen}" inputmode="numeric" aria-label="Quantity to remove, 1 to ${i.quantity}">`
@@ -1471,10 +1488,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<button type="button" class="pv-undo" data-id="${i.id}">Undo</button>`
                     : `<label class="pv-qty-label">Qty ${qtyBox}</label><button type="button" class="pv-remove" data-id="${i.id}">Remove</button>`;
                 return `
-                <div class="pv-row${v > 0 ? ' selected' : ''}">
+                <div class="pv-row${v > 0 ? ' selected' : ''}${(v === 0 && i.quantity > 1 && chosen === i.quantity) ? ' pv-at-max' : ''}">
                     <div class="pv-name"><span class="pv-title">${escHtml(i.product_name)}</span>${batch}
                         <div class="pv-meta">${Fmt.currency(i.unit_price)} each &middot; sold ${i.quantity}</div>
                         ${v > 0 ? `<div class="pv-removed">Removed: ${v} of ${i.quantity}</div>` : ''}
+                        <div class="pv-hint">The box starts at the most you can remove (${i.quantity}). Lower it to remove fewer.</div>
                         <div class="pv-limit" data-id="${i.id}" role="status" aria-live="polite"></div>
                     </div>
                     <div class="pv-actions">${action}</div>
@@ -1482,7 +1500,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }).join('');
 
             let note = 'Press Remove on each item you want to take out of the sale.';
-            if (s.voidUnits >= s.soldUnits && s.voidUnits > 0) note = 'That voids the whole sale. Use "Void This Transaction" for that instead.';
+            if (s.voidUnits >= s.soldUnits && s.voidUnits > 0) note = 'That takes out every item. Lower a quantity to keep at least one, or use "Void a transaction" to void the whole sale.';
             else if (s.voidUnits > 0) note = 'The original receipt is voided and a new receipt is issued for the rest.';
 
             body.innerHTML = `
@@ -1504,7 +1522,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 Inputs.numberField(inp, {
                     min: 1, max, integer: true,
                     onLimit:  (m) => { if (msg) msg.textContent = `Only ${m} ${m === 1 ? 'was' : 'were'} sold on this line.`; },
-                    onChange: (n) => { this.pick.set(rowId, n); if (msg && n < max) msg.textContent = ''; }
+                    // the highlight is only a reminder that the box began at the maximum: it goes away once the number is changed
+                    onChange: (n) => { this.pick.set(rowId, n); if (msg && n < max) msg.textContent = ''; inp.closest('.pv-row')?.classList.toggle('pv-at-max', n === max); }
                 });
             });
 
@@ -1536,14 +1555,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${refundNoticeHtml(order, s.refundCents / 100)}
                 <div class="dlg-alert warn">The original receipt is voided and a new one is issued for the remaining items. This restores stock for the voided items and cannot be undone.</div>`;
 
-            // Typed CONFIRM first, then (for a Pharmacist) the manager's approval
-            const confirmed = await TypedConfirm.show({
+            // The normal Confirm / Cancel dialog first, then (for a Pharmacist) the manager's approval by ID
+            const confirmed = await ConfirmDialog.show({
                 title:        `Partial Void ${order.order_number}?`,
                 message:      `Voiding part of ${order.order_number}. Refund: ${refundText}. New receipt total: ${newTotalText}.`,
-                html:         partialHtml,
-                confirmText:  'Void Selected Items',
-                finalMessage: `You are about to void part of ${order.order_number}. This cannot be undone.` +
-                              (isCashier ? '\n\nNext, an Admin or Owner will be asked to approve.' : '')
+                html:         partialHtml + (isCashier ? '<div class="dlg-alert info">Next, an Admin or Owner will be asked to approve.</div>' : ''),
+                confirmText:  'Void selected items',
+                danger:       true
             });
             if (!confirmed) return;
 
@@ -1577,7 +1595,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (isCashier && result?.message?.toLowerCase().includes('credentials')) {
-                    promptMessage = `${result.message} Please try again.`;
+                    promptMessage = `${result.message} Try again.`;
                     continue;
                 }
 
@@ -1589,6 +1607,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     checkoutBtn?.addEventListener('click', handleCheckout);
 
+    // Enter in Amount Paid does the same as the Checkout button: validation, then the Confirm checkout window.
+    // A held key (repeat) and a checkout already running are ignored, so the window cannot open twice.
+    let enterCheckoutBusy = false;
+    tenderedInput?.addEventListener('keydown', async (e) => {
+        if (e.key !== 'Enter' || e.repeat) return;
+        e.preventDefault();
+        if (enterCheckoutBusy || checkoutBtn?.disabled) return;
+        enterCheckoutBusy = true;
+        const quick = document.getElementById('quick-pay');
+        if (quick) quick.hidden = true;
+        try { await handleCheckout(); } finally { enterCheckoutBusy = false; }
+    });
+
     async function handleCheckout() {
         if (cart.isEmpty) {
             Toast.show('Cart is empty.', 'warning');
@@ -1596,7 +1627,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!currentCashSession) {
-            Toast.show('Please open your register before processing sales.', 'warning');
+            Toast.show('Open your register before processing sales.', 'warning');
             return;
         }
 
@@ -1639,11 +1670,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? '<div class="dlg-rule"></div>'
                 : `<div class="dlg-total-row${x.kind === 'grand' ? ' dlg-grand' : ''}${x.kind === 'change' ? ' dlg-change' : ''}"><span>${escHtml(x.label)}</span><span>${escHtml(x.value)}</span></div>`))
             .join('');
-        const itemRows = cart.items.map(i => {
-            const senior = cart.discountEnabled || i.seniorPwd === true;
+        // Per-item labels and reduced values: the SAME split and wording the receipt uses (Money.splitDeductions / itemNotes)
+        const ckLines = cart.items.map(i => ({
+            grossCents: Money.toCents(i.product.price) * i.quantity,
+            taxExempt:  Number(i.product.is_tax_exempt) === 1,
+            scpwd:      cart.discountEnabled || i.seniorPwd === true
+        }));
+        const ckSplit = Money.splitDeductions(ckLines);
+        const itemRows = cart.items.map((i, idx) => {
+            const notes = Money.itemNotes(ckLines[idx], ckSplit.vat[idx], ckSplit.discount[idx])
+                .map(n => `<small class="dlg-note"><span>${escHtml(n.label)}</span><span>${escHtml(n.value)}</span></small>`).join('');
             return `<div class="dlg-item">
-                <div>${escHtml(i.product.name)}${senior ? '<span class="dlg-tag">Senior/PWD</span>' : ''}
-                    <small>${i.quantity} x ${money(i.product.price)}</small></div>
+                <div>${escHtml(i.product.name)}
+                    <small>${i.quantity} x ${money(i.product.price)}</small>${notes}</div>
                 <div class="dlg-amt">${money(i.product.price * i.quantity)}</div>
             </div>`;
         }).join('');
@@ -1657,10 +1696,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="dlg-totals">${totalsHtml}</div>`;
 
         const confirmed = await ConfirmDialog.show({
-            title:       'Confirm Checkout',
+            title:       'Confirm checkout',
             message:     confirmLines.join('\n'),
             html:        checkoutHtml,
-            confirmText: 'Confirm & Checkout',
+            confirmText: 'Confirm & checkout',
             danger:      false
         });
 

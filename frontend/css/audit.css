@@ -73,6 +73,14 @@
 .action-badge.LOGIN   { background: #fff3cd; color: #664d03; }
 .action-badge.IMPORT  { background: #e2e3e5; color: #41464b; }
 .action-badge.CHECKOUT{ background: #d1e7dd; color: #0f5132; }
+
+/* Dark mode: action badges use the shared tinted pairs */
+body.dark-mode .action-badge.CREATE,
+body.dark-mode .action-badge.CHECKOUT { background: var(--success-light); color: var(--badge-success-text); }
+body.dark-mode .action-badge.UPDATE   { background: var(--primary-light); color: var(--primary-text-hover); }
+body.dark-mode .action-badge.DELETE   { background: var(--danger-light);  color: var(--badge-danger-text); }
+body.dark-mode .action-badge.LOGIN    { background: var(--warning-light); color: var(--warning-text); }
+body.dark-mode .action-badge.IMPORT   { background: var(--gray-200);      color: var(--badge-muted-text); }
 .action-badge.DEFAULT { background: var(--gray-200); color: var(--secondary); }
 
 /* Detail panel (expandable row) */

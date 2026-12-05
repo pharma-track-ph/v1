@@ -68,118 +68,96 @@ body.pos-page .main-wrapper {
     height:       40px;
 }
 
-/* Category filter - the last item in the search row. */
-.pos-category-filter {
-    flex:          0 1 190px;
-    min-width:     0;
-    height:        40px;
-    align-self:    center;
-    padding:       0 10px;
-    font-size:     0.85rem;
-    font-family:   inherit;
-    color:         var(--dark);
-    background:    var(--white);
-    border:        1px solid var(--gray-300);
-    border-radius: var(--border-radius);
-    cursor:        pointer;
-    transition:    var(--transition);
-}
-.pos-category-filter:focus {
-    outline:      none;
-    border-color: var(--primary);
-}
-.pos-category-filter.is-filtering {
-    color:        var(--primary);
-    background:   var(--primary-bg);
-    border-color: var(--primary);
-    font-weight:  600;
+/* Checkout card (left): the search box at the top, the cart rows below. There are no product cards any more.
+   It is the container the narrow-width rules below measure (not the viewport), so it reflows with its own width. */
+.checkout-card {
+    display:        flex;
+    flex-direction: column;
+    flex:           1;
+    min-width:      0;
+    min-height:     0;
+    background:     var(--white);
+    border:         1px solid var(--gray-200);
+    border-radius:  var(--border-radius-lg);
+    box-shadow:     var(--shadow-sm);
+    container-type: inline-size;
+    container-name: checkout;
 }
 
-.product-grid {
-    display:          grid;
-    /* auto-fit/minmax: as many 150px+ columns as fit, stretched to fill the row */
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    align-items:      start;
-    align-content:    start;
-    gap:              10px;
-    padding:          4px 2px;
+.checkout-head {
+    display:         flex;
+    align-items:     center;
+    justify-content: space-between;
+    padding:         12px 16px 4px;
+    flex-shrink:     0;
+}
+.checkout-head h3 { font-size: 1.1rem; font-weight: 700; }
+
+.checkout-card .pos-search-bar { padding: 8px 16px 14px; }
+.checkout-card .pos-search-bar .search-input-wrap input { height: 46px; font-size: 1rem; }
+
+/* The result list under the search box must stay readable and never run off the page */
+.checkout-card .search-suggest-dropdown {
+    max-height: min(320px, 45dvh);
+    overflow-y: auto;
 }
 
-.product-card {
-    background:    var(--white);
-    border:        1px solid var(--gray-200);
-    border-radius: var(--border-radius);
-    padding:       12px 10px;
-    cursor:        pointer;
-    transition:    var(--transition);
-    display:       flex;
-    flex-direction:column;
-    gap:           4px;
-    user-select:   none;
-    /* min-height not height: grows for long names instead of clipping them */
-    min-height:    128px;
-    height:        auto;
-    overflow:      visible;
-    /* Grid/flex items default to min-width:auto */
-    min-width:     0;
+.checkout-card .cart-items {
+    border-top: 1px solid var(--gray-200);
+    padding:    8px 12px;
 }
 
-.product-card:hover {
-    border-color: var(--primary);
-    box-shadow:   0 0 0 3px rgba(13,110,253,0.12);
-    transform:    translateY(-1px);
-}
-
-.product-card.expired {
-    opacity:      0.55;
-    border-color: var(--danger);
-    cursor:       not-allowed;
-    background:   #fff5f5;
-}
-
-.product-card.out-of-stock {
-    opacity:      0.55;
-    cursor:       not-allowed;
-}
-
-.product-card .p-name {
-    font-size:   clamp(0.72rem, 0.4vw + 0.62rem, 0.85rem);
-    font-weight: 600;
-    color:       var(--dark);
-    line-height: 1.3;
-    /* Reserves exactly 2 lines of height for EVERY card, whether the name is short */
-    display:            -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient:  vertical;
-    overflow:            hidden;
-    text-overflow:       ellipsis;
-    min-height:          2.6em; /* 2 lines at line-height 1.3 */
-}
-
-.product-card .p-generic {
-    font-size:    0.72rem;
-    white-space:  nowrap;
-    overflow:     hidden;
-    text-overflow:ellipsis;
-    min-height:   1em; /* reserved even when empty */
-}
-
-.product-card .p-price {
-    font-size:   clamp(0.85rem, 0.6vw + 0.7rem, 1rem);
+/* Mobile peek bar: the total shows here when the panel is collapsed. Hidden on desktop (the panel already shows it). */
+.peek-total {
+    display:     none;
+    margin-left: auto;
+    padding-right: 8px;
+    font-size:   0.9rem;
     font-weight: 700;
     color:       var(--primary);
+    font-variant-numeric: tabular-nums;
 }
 
-.product-card .p-stock {
-    font-size: 0.7rem;
-    color:     var(--secondary);
+/* Transaction Details rows (the shared totals) and the VAT breakdown under them */
+.td-details .totals-row { gap: 12px; }
+.td-details .totals-row span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.td-breakdown {
+    margin-top:  8px;
+    padding-top: 6px;
+    border-top:  1px dashed var(--gray-300);
+}
+.td-breakdown .totals-row { font-size: 0.88rem; padding: 1px 0; }
+.td-breakdown-title {
+    font-size:      0.78rem;
+    font-weight:    700;
+    letter-spacing: 0.04em;
+    color:          var(--gray-700);
+    margin-bottom:  2px;
 }
 
-.product-card .p-expiry-warn {
-    font-size:   0.65rem;
-    color:       var(--danger);
-    font-weight: 600;
+.td-change { border-top: 1px solid var(--gray-200); padding-top: 6px; padding-bottom: 6px; }
+
+/* Confirm Checkout: the small label lines under an item (Tax Exempt, SC/PWD 20%) with the amount taken off. Kept to one short
+   muted line each so the box does not grow tall. A plain item has none. */
+.dlg-item .dlg-note {
+    display:         flex;
+    justify-content: space-between;
+    gap:             10px;
+    margin-top:      1px;
+    font-size:       0.72rem;
+    color:           var(--secondary);
+    font-variant-numeric: tabular-nums;
 }
+
+.cart-item-namerow {
+    display:     flex;
+    align-items: center;
+    gap:         6px;
+    min-width:   0;
+}
+.cart-item-namerow .cart-item-name { flex: 0 1 auto; min-width: 0; }
+.cart-item-namerow .cart-item-taxex { margin-top: 0; flex-shrink: 0; }
 
 /* Cart Panel (right) */
 .pos-right {
@@ -233,14 +211,8 @@ body.pos-page .main-wrapper {
 
     .pos-left {
         flex:       1;
-        overflow:   hidden;
+        overflow:   visible;   /* the search results list drops over the cart rows: it must not be clipped */
         min-height: 0;
-    }
-
-    .product-grid {
-        flex:       1;
-        min-height: 0;
-        overflow-y: auto;
     }
 
     .pos-right {
@@ -263,7 +235,7 @@ body.pos-page .main-wrapper {
     flex-shrink: 0;
 }
 
-.cart-header h3 { font-size: 0.9rem; font-weight: 700; }
+.cart-header h3 { font-size: 1.1rem; font-weight: 700; }
 
 .cart-header-title { display: flex; align-items: center; gap: 8px; }
 
@@ -305,31 +277,35 @@ body.pos-page .main-wrapper {
     min-height: 0;
 }
 
+/* An empty cart fills the card with a short prompt instead of leaving it blank */
 .cart-empty {
     display:         flex;
     flex-direction:  column;
     align-items:     center;
     justify-content: center;
-    height:          120px;
+    min-height:      180px;
+    height:          100%;
     color:           var(--secondary);
-    font-size:       0.8rem;
-    gap:             8px;
+    font-size:       1.05rem;
+    text-align:      center;
+    gap:             6px;
 }
+.cart-empty strong { font-size: 1.25rem; color: var(--gray-700); }
 
 .cart-empty .empty-icon { font-size: 2rem; opacity: 0.4; }
 
 .cart-item {
     display:       flex;
     align-items:   flex-start;
-    gap:           8px;
-    padding:       8px 6px;
+    gap:           12px;
+    padding:       14px 8px;
     border-radius: var(--border-radius);
     border-bottom: 1px solid var(--gray-100);
     transition:    var(--transition);
 }
 
-/* Stack item rows below this container width (narrow cart tier or mobile) */
-@container cart-panel (max-width: 320px) {
+/* Stack item rows below this container width: the checkout card's own width, not the viewport */
+@container checkout (max-width: 520px) {
     .cart-item { flex-wrap: wrap; }
     .cart-item-info { flex-basis: 100%; }
 }
@@ -337,8 +313,8 @@ body.pos-page .main-wrapper {
 .cart-item:hover { background: var(--gray-100); }
 
 .cart-item-info { flex: 1; min-width: 0; }
-.cart-item-name { font-size: 0.78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cart-item-price{ font-size: 0.7rem; color: var(--secondary); }
+.cart-item-name { font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cart-item-price{ font-size: 0.88rem; color: var(--secondary); margin-top: 2px; }
 
 .cart-item-controls {
     display:     flex;
@@ -348,15 +324,15 @@ body.pos-page .main-wrapper {
 }
 
 .qty-btn {
-    width:           22px;
-    height:          22px;
+    width:           34px;
+    height:          34px;
     border:          1px solid var(--gray-300);
     background:      var(--white);
     border-radius:   6px;
     display:         flex;
     align-items:     center;
     justify-content: center;
-    font-size:       0.85rem;
+    font-size:       1.1rem;
     cursor:          pointer;
     transition:      var(--transition);
     font-weight:     700;
@@ -367,10 +343,10 @@ body.pos-page .main-wrapper {
 
 /* Directly editable now (was a plain non-interactive <span> before) styled... */
 .qty-input {
-    width:         30px;
-    height:        22px;
+    width:         48px;
+    height:        34px;
     text-align:    center;
-    font-size:     0.8rem;
+    font-size:     1rem;
     font-weight:   700;
     font-family:   var(--font-family);
     color:         var(--dark);
@@ -396,11 +372,12 @@ body.pos-page .main-wrapper {
 }
 
 .cart-item-total {
-    font-size:   0.78rem;
+    font-size:   1.05rem;
     font-weight: 700;
     color:       var(--primary);
-    min-width:   50px;
+    min-width:   70px;
     text-align:  right;
+    padding-top: 6px;
 }
 
 .btn-remove-item {
@@ -408,20 +385,24 @@ body.pos-page .main-wrapper {
     border:      none;
     color:       var(--secondary);
     cursor:      pointer;
-    font-size:   0.8rem;
-    padding:     2px;
+    font-size:   1rem;
+    padding:     6px;
     transition:  var(--transition);
 }
 
 .btn-remove-item:hover { color: var(--danger); }
 
 .payment-section {
-    padding:     8px 14px;
+    padding:     12px 16px;
     border-top:  1px solid var(--gray-200);
     flex-shrink: 0;
+    margin-top:  auto;      /* payment, Change and the buttons sit together at the bottom of the panel */
 }
 
-.payment-section label { font-size: 0.73rem; font-weight: 600; color: var(--gray-700); display: block; margin-bottom: 4px; }
+.payment-section label { font-size: 0.85rem; font-weight: 600; color: var(--gray-700); display: block; margin-bottom: 4px; }
+/* the page markup sets small inline sizes on these controls: the larger ones need !important to win */
+.payment-section .form-label { font-size: 0.85rem !important; }
+.payment-section #amount-tendered { height: 44px !important; font-size: 1.05rem !important; }
 
 .payment-methods { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
 
@@ -444,7 +425,7 @@ body.pos-page .main-wrapper {
 }
 
 .cart-totals {
-    padding:      10px 14px;
+    padding:      12px 16px;
     border-top:   1px solid var(--gray-200);
     background:   var(--light-blue);
     flex-shrink:  0;
@@ -455,14 +436,14 @@ body.pos-page .main-wrapper {
     justify-content: space-between;
     align-items:     center;
     /* Sized from the viewport HEIGHT (vh), not width */
-    font-size:       clamp(0.86rem, 0.62rem + 0.5vh, 1rem);
+    font-size:       clamp(0.95rem, 0.7rem + 0.5vh, 1.1rem);
     padding:         4px 0;
     color:           var(--secondary);
 }
 
 .totals-row.total-final {
     /* TOTAL is the largest figure in the cart: about 1.3rem at 805px tall */
-    font-size:   clamp(1.25rem, 0.7rem + 1.2vh, 1.75rem);
+    font-size:   clamp(1.4rem, 0.8rem + 1.2vh, 1.9rem);
     font-weight: 700;
     color:       var(--dark);
     margin-top:  6px;
@@ -479,14 +460,14 @@ body.pos-page .main-wrapper {
     flex-shrink: 0;
 }
 
-.cart-actions .btn { flex: 1; justify-content: center; }
+.cart-actions .btn { flex: 1; justify-content: center; font-size: 1rem; min-height: 46px; }
 
 .cart-actions:last-child { margin-bottom: 16px; }
 
 .btn-void-full {
     width:         100%;
-    padding:       10px;
-    font-size:     0.82rem;
+    padding:       12px;
+    font-size:     0.95rem;
     font-weight:   600;
     border:        1px solid var(--danger);
     color:         var(--danger);
@@ -514,8 +495,8 @@ body.pos-page .main-wrapper {
     display:       flex;
     align-items:   center;
     gap:           8px;
-    height:        36px;
-    padding:       0 10px;
+    height:        44px;
+    padding:       0 12px;
     border:        1px solid var(--gray-300);
     border-radius: var(--border-radius);
     background:    var(--white);
@@ -558,7 +539,7 @@ body.pos-page .main-wrapper {
 .discount-toggle-btn.active .toggle-thumb { transform: translateX(16px); }
 
 .toggle-label {
-    font-size:   0.8rem;
+    font-size:   0.92rem;
     font-weight: 600;
     color:       var(--gray-700);
 }
@@ -609,18 +590,16 @@ body.pos-page .main-wrapper {
         display:        flex;
         flex-direction: column;
         flex:           1;
-        overflow:       hidden;
+        overflow:       visible;
         min-height:     0;
     }
 
-    .product-grid {
-        flex:           1;
-        min-height:     0;
-        overflow-y:     auto;
-        align-items:    stretch;
-        /* Deliberately generous and flat rather than a precise calc() three... */
-        padding-bottom: 170px;
+    /* The cart rows scroll inside the card; the bottom padding keeps the last row clear of the pinned bar and the JotForm bubble */
+    .checkout-card .cart-items {
+        padding-bottom: 120px;
     }
+
+    .peek-total { display: block; }
 
     .register-strip-actions {
         margin-left: 0;
@@ -689,26 +668,6 @@ body.pos-page .main-wrapper {
         padding: 12px 12px 0;
     }
 
-    .product-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap:                   10px;
-        align-items:           start;
-        overflow-x:            hidden;
-    }
-
-    .product-card {
-        /* Fixed height + overflow:hidden, not auto/visible */
-        min-height: 0;
-        height:     118px;
-        overflow:   hidden;
-        padding:    10px 8px;
-        gap:        3px;
-    }
-
-    .product-card .p-name {
-        font-size: 0.78rem;
-    }
-
     .register-blocker-card {
         padding: 32px 20px;
     }
@@ -736,7 +695,7 @@ body.pos-page .main-wrapper {
     border:          1px solid var(--success);
     border-radius:   var(--border-radius-lg);
     padding:         10px 16px;
-    font-size:       0.85rem;
+    font-size:       0.95rem;
 }
 
 @media (min-width: 901px) {
@@ -771,7 +730,7 @@ body.pos-page .main-wrapper {
     gap:         14px;
     flex-shrink: 0;
     color:       var(--dark);
-    font-size:   0.8rem;
+    font-size:   0.9rem;
 }
 
 .register-strip-totals span {
@@ -798,18 +757,11 @@ body.pos-page .main-wrapper {
     .register-strip-actions .btn { flex: 1; justify-content: center; }
 }
 
-/* Not enough room for everything on one row */
-@container fixed-top (max-width: 640px) {
-    .pos-search-bar { flex-wrap: wrap; }
-    .pos-category-filter { flex: 1 1 100%; }
-}
-
 @container fixed-top (max-width: 480px) {
     .register-strip-info,
     .register-strip-totals span {
         white-space: normal;
     }
-    .pos-search-bar { flex-wrap: wrap; }
 }
 
 .register-blocker {
@@ -898,6 +850,9 @@ body.pos-page .main-wrapper {
         margin-top:  2px;
         padding-top: 4px;
     }
+
+    .td-breakdown { margin-top: 4px; padding-top: 4px; }
+    .td-breakdown .totals-row { font-size: 0.72rem; }
 
     .cart-actions {
         padding: 6px 14px;
@@ -1003,6 +958,15 @@ body.pos-page .main-wrapper {
 }
 
 .pv-row.selected { background: var(--danger-light); }
+
+/* A line sold more than once starts with the box at the maximum: highlighted so the cashier notices it, until the number is changed */
+.pv-row.pv-at-max {
+    background:  var(--warning-light);
+    box-shadow: inset 3px 0 0 var(--warning, #f59e0b);
+}
+.pv-row.pv-at-max .pv-qty-input { border-color: var(--warning, #f59e0b); font-weight: 700; }
+.pv-hint { display: none; font-size: 0.72rem; color: #92400e; }
+.pv-row.pv-at-max .pv-hint { display: block; }
 
 .pv-name {
     min-width:   0;
@@ -1164,6 +1128,27 @@ body.pos-page .main-wrapper {
 .pending-badge.failed  { background: var(--danger-light);           color: var(--danger); }
 .pending-badge.synced  { background: var(--success-light, #d1e7dd); color: var(--success); }
 
+/* The loading placeholder for the register strip: same box as the strip, neutral instead of green */
+.register-strip-skeleton { background: var(--gray-100); border-color: var(--gray-200); }
+.register-strip-skeleton .skeleton-block { max-width: 420px; }
+
+/* The skeleton cover for the Checkout card and the Transaction details panel is placed against the card's own box */
+.checkout-card { position: relative; }
+@media (min-width: 901px) {
+    .pos-right { position: relative; }
+}
+
+/* Dark mode: hard-coded warning text, brand-blue totals and white-on-red banner */
+body.dark-mode .close-reg-variance.overage,
+body.dark-mode .pv-warning,
+body.dark-mode .pv-hint,
+body.dark-mode .pending-badge.pending,
+body.dark-mode .cart-item-taxex { color: var(--warning-text); }
+body.dark-mode .peek-total,
+body.dark-mode .cart-item-total,
+body.dark-mode .totals-row.total-final span:last-child { color: var(--primary-text); }
+body.dark-mode .failed-sync-banner { color: #0f1117; }
+
 .pending-item-lines {
     font-size:     0.82rem;
     color:         var(--dark);
@@ -1210,9 +1195,9 @@ body.pos-page .main-wrapper {
 .cart-item-sp {
     display:     inline-flex;
     align-items: center;
-    gap:         5px;
-    margin-top:  3px;
-    font-size:   0.68rem;
+    gap:         6px;
+    margin-top:  6px;
+    font-size:   0.85rem;
     font-weight: 600;
     color:       var(--secondary);
     cursor:      pointer;
@@ -1220,8 +1205,8 @@ body.pos-page .main-wrapper {
 }
 
 .cart-item-sp input[type=checkbox] {
-    width:        13px;
-    height:       13px;
+    width:        17px;
+    height:       17px;
     margin:       0;
     cursor:       pointer;
     accent-color: var(--success);
@@ -1243,8 +1228,8 @@ body.pos-page .main-wrapper {
 }
 
 .cart-item-save {
-    margin-top:  3px;
-    font-size:   0.7rem;
+    margin-top:  6px;
+    font-size:   0.85rem;
     font-weight: 700;
     color:       var(--danger);
     font-variant-numeric: tabular-nums;
@@ -1252,9 +1237,9 @@ body.pos-page .main-wrapper {
 
 .cart-item-taxex {
     margin-top:    3px;
-    padding:       1px 7px;
+    padding:       2px 9px;
     border-radius: 999px;
-    font-size:     0.62rem;
+    font-size:     0.75rem;
     font-weight:   700;
     background:    var(--warning-light);
     color:         #92400e;
@@ -1419,3 +1404,16 @@ body.pos-page .main-wrapper {
     border:     1px dashed var(--gray-300);
     color:      var(--secondary);
 }
+
+
+/* Register closed last time: while loading, show the closed-register look (no cart, no panels) instead of the open one */
+html[data-pt-reg="closed"].pt-loading #pos-fixed-top,
+html[data-pt-reg="closed"].pt-loading #pos-layout,
+html[data-pt-reg="closed"].pt-loading .pos-right,
+html[data-pt-reg="closed"].pt-loading .pos-skel { display: none !important; }
+html[data-pt-reg="closed"].pt-loading #register-blocker.hidden { display: flex !important; }
+
+/* The AI assistant bubble only exists while the register is open (body.register-open is set by pos.js) */
+body.pos-page:not(.register-open) [id^="JotformAgent"],
+body.pos-page:not(.register-open) [id^="jotform"],
+body.pos-page:not(.register-open) iframe[src*="jotform"] { display: none !important; }

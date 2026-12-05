@@ -11,6 +11,7 @@
     <script src="../vendor/chart.umd.js"></script>
 </head>
 <body>
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
 
     <!-- Sidebar -->
@@ -102,28 +103,28 @@
         <main class="page-content">
             <!-- KPI Cards -->
             <div class="kpi-grid">
-                <div class="kpi-card kpi-clickable" id="kpi-card-sales" title="View in Reports">
+                <div data-sk class="kpi-card kpi-clickable" id="kpi-card-sales" title="View in Reports">
                     <div class="kpi-info">
                         <div class="kpi-label">Sales Today</div>
                         <div class="kpi-value" id="kpi-sales-today">₱—</div>
                         <div class="kpi-sub" id="kpi-txn-count">— transactions</div>
                     </div>
                 </div>
-                <div class="kpi-card kpi-clickable" id="kpi-card-profit" title="View in Reports">
+                <div data-sk class="kpi-card kpi-clickable" id="kpi-card-profit" title="View in Reports">
                     <div class="kpi-info">
                         <div class="kpi-label">Profit Today</div>
                         <div class="kpi-value" id="kpi-profit-today">₱—</div>
                         <div class="kpi-sub">Sales − Cost</div>
                     </div>
                 </div>
-                <div class="kpi-card kpi-clickable" id="kpi-card-low-stock" title="View in Inventory">
+                <div data-sk class="kpi-card kpi-clickable" id="kpi-card-low-stock" title="View in Inventory">
                     <div class="kpi-info">
                         <div class="kpi-label">Low Stock Items</div>
                         <div class="kpi-value" id="kpi-low-stock">—</div>
                         <div class="kpi-sub">Below threshold</div>
                     </div>
                 </div>
-                <div class="kpi-card kpi-clickable" id="kpi-card-near-expiry" title="View in Inventory">
+                <div data-sk class="kpi-card kpi-clickable" id="kpi-card-near-expiry" title="View in Inventory">
                     <div class="kpi-info">
                         <div class="kpi-label">Near Expiry</div>
                         <div class="kpi-value" id="kpi-near-expiry">—</div>
@@ -134,13 +135,13 @@
 
             <!-- Charts -->
             <div class="charts-grid">
-                <div class="chart-card">
-                    <h3>Monthly Revenue (Last 12 Months)</h3>
+                <div data-sk class="chart-card">
+                    <h3>Monthly revenue (last 12 months)</h3>
                     <div class="chart-container">
                         <canvas id="chart-monthly-revenue"></canvas>
                     </div>
                 </div>
-                <div class="chart-card">
+                <div data-sk class="chart-card">
                     <h3>Top 5 Products</h3>
                     <div class="chart-container">
                         <canvas id="chart-top-products"></canvas>
@@ -149,8 +150,8 @@
             </div>
 
             <!-- Recent Transactions -->
-            <div class="recent-table-card">
-                <h3>Recent Transactions</h3>
+            <div data-sk class="recent-table-card">
+                <h3>Recent transactions</h3>
                 <div class="table-container">
                     <table class="table">
                         <thead>
@@ -163,11 +164,7 @@
                                 <th>Date/Time</th>
                             </tr>
                         </thead>
-                        <tbody id="recent-txn-tbody">
-                            <tr><td colspan="6" class="text-center text-muted" style="padding:24px">
-                                <div class="spinner"></div>
-                            </td></tr>
-                        </tbody>
+                        <tbody id="recent-txn-tbody"></tbody>
                     </table>
                 </div>
             </div>

@@ -6,6 +6,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     // State
     let currentAlgorithm = 'holt-winters';
     let forecastChart    = null;
+
+    // Dark mode: recolor the chart that is already on screen when the theme is switched
+    window.addEventListener('pt-theme-change', () => {
+        if (!forecastChart || !window.ChartTheme) return;
+        const T = ChartTheme.get(), ds = forecastChart.data.datasets;
+        ds[0].borderColor = T.actual;   ds[0].backgroundColor = T.actualFill; ds[0].pointBackgroundColor = T.actual;
+        ds[1].borderColor = T.forecast; ds[1].pointBackgroundColor = T.forecast;
+        ds[2].borderColor = T.range;    ds[3].borderColor = T.range;          ds[3].backgroundColor = T.rangeFill;
+        forecastChart.update('none');
+    });
     let allProducts      = [];
     let trendingProducts = [];
     let lastForecastData = null; // { product, history } from the most recent...
@@ -51,15 +61,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Algorithm explainer texts
     const ALGO_INFO = {
         'moving-average': {
-            title: 'Simple Average Method',
+            title: 'Simple average method',
             desc:  'This method takes the average of the last 4 weeks of sales and uses that as the prediction for all future weeks. It works best for products with very stable, predictable demand that does not change much over time.'
         },
         'exponential': {
-            title: 'Weighted Average Method',
+            title: 'Weighted average method',
             desc:  'This method gives more importance to recent sales when making predictions. If sales went up last week, the forecast will reflect that faster than a plain average. Good for products whose demand is slowly changing in one direction.'
         },
         'holt-winters': {
-            title: 'Seasonal Forecast Method (Recommended)',
+            title: 'Seasonal forecast method (recommended)',
             desc:  'This is the most advanced method. It tracks three things at once: the normal level of demand, whether demand is growing or shrinking over time, and repeating seasonal patterns (like higher antibiotic sales when there is a flu outbreak). This is the best choice for most pharmacy products in the Philippines.'
         }
     };
@@ -72,8 +82,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // LOAD PRODUCTS
     async function loadProducts() {
+        if (productSelect) { productSelect.innerHTML = '<option value="">Loading products…</option>'; productSelect.disabled = true; }
         const data = await API.get('/forecasting/products');
-        if (!data?.success) { Toast.show('Could not load product list. Please refresh the page.', 'error'); return; }
+        if (productSelect) productSelect.disabled = false;
+        if (!data?.success) {
+            if (productSelect) productSelect.innerHTML = '<option value="">Select a product</option>';
+            Toast.show('Could not load the product list. Refresh the page.', 'error');
+            return;
+        }
         allProducts = data.data;
         renderProductOptions(allProducts);
         selectFirstAndRun(allProducts);
@@ -185,10 +201,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // TRENDING PRODUCTS
     async function loadTrendingProducts() {
+        const trendGrid = document.getElementById('trending-grid');
+        // The card as a soft box (same height as a real one) with bars for the name, category, badge and value
+        const card = Skeleton.box(
+            `<div class="skeleton-stack">${Skeleton.bar('62%', '14px')}${Skeleton.bar('34%', '11px')}` +
+            `<div class="skeleton-between">${Skeleton.bar('46%', '20px', '999px')}${Skeleton.bar('28%', '12px')}</div></div>`,
+            'height:112px');
+        const sk = Skeleton.show(trendGrid, { html: card + card + card + card, label: 'Loading trending products' });
         const data = await API.get('/forecasting/trending');
+        sk.stop();
+        Skeleton.clear('.trending-section');
         if (data?.success) {
             trendingProducts = data.data;
             renderTrendingGrid(trendingProducts);
+        } else if (trendGrid) {
+            trendGrid.innerHTML = '<div class="loading-placeholder" style="grid-column:1/-1">Failed to load trending products. Check your connection.</div>';
         }
     }
 
@@ -229,8 +256,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // RESTOCK SUGGESTIONS
     async function loadRestockSuggestions() {
+        // Placeholder cards while loading. The panel closes again if there is nothing to restock or the load fails.
+        const section = document.getElementById('restock-section');
+        const grid    = document.getElementById('restock-grid');
+        let sk = null;
+        if (section && grid) {
+            section.style.display = '';
+            const card = Skeleton.box(
+                `<div class="skeleton-between"><div class="skeleton-stack" style="flex:1">${Skeleton.bar('58%', '13px')}${Skeleton.bar('80%', '11px')}</div>` +
+                `<div class="skeleton-stack" style="justify-items:end">${Skeleton.bar('64px', '12px')}${Skeleton.bar('72px', '28px')}</div></div>`,
+                'height:76px');
+            sk = Skeleton.show(grid, { html: card + card + card, label: 'Loading restock suggestions' });
+        }
         const data = await API.get('/forecasting/restock-suggestions');
+        if (sk) sk.stop();
+        Skeleton.clear('#restock-section');
         if (data?.success) renderRestockGrid(data.data);
+        else if (section) section.style.display = 'none';
     }
 
     function renderRestockGrid(suggestions) {
@@ -434,12 +476,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function runForecast() {
         const productId = productSelect?.value;
-        if (!productId) { Toast.show('Please select a product first.', 'warning'); return; }
+        if (!productId) { Toast.show('Select a product first.', 'warning'); return; }
 
         syncSearchInputToSelection();
+        PageState.set('forecast', { product: productId, algo: currentAlgorithm });
 
         if (isCalculating) return; // avoid overlapping calls from rapid clicks
         isCalculating = true;
+
+        // First forecast on screen: a placeholder in the shape of the results. A re-run keeps the old results visible instead.
+        const skHost = document.getElementById('forecast-results-skeleton');
+        let resultsSk = null;
+        if (skHost && resultsSection?.classList.contains('hidden')) {
+            skHost.classList.remove('hidden');
+            const stat = Skeleton.box(`<div class="skeleton-stack">${Skeleton.bar('50%', '11px')}${Skeleton.bar('70%', '18px')}</div>`);
+            const infoCard = Skeleton.box(
+                `<div class="skeleton-between" style="align-items:flex-start"><div class="skeleton-stack" style="width:38%">${Skeleton.bar('80%', '18px')}${Skeleton.bar('40%', '12px')}</div>` +
+                `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:55%">${stat}${stat}${stat}</div></div>` +
+                `<div style="margin-top:16px" class="skeleton-stack">${Skeleton.bar('30%', '14px')}${Skeleton.bar('90%', '12px')}${Skeleton.bar('76%', '12px')}</div>`);
+            const chartCard = Skeleton.box(
+                `<div class="skeleton-between" style="margin-bottom:14px">${Skeleton.bar('34%', '16px')}${Skeleton.bar('40%', '12px')}</div>${Skeleton.bar('100%', '300px', '8px')}`);
+            const tableCard = Skeleton.box(
+                `<div class="skeleton-stack">${Skeleton.bar('30%', '16px')}${Skeleton.bar('100%', '12px')}${Skeleton.bar('100%', '12px')}${Skeleton.bar('100%', '12px')}${Skeleton.bar('100%', '12px')}</div>`);
+            resultsSk = Skeleton.show(skHost, {
+                html:  `<div class="skeleton-stack" style="gap:16px">${infoCard}${chartCard}${tableCard}</div>`,
+                label: 'Loading forecast'
+            });
+        }
 
         try {
             const data = await API.get(`/forecasting/data/${productId}?weeks=52`);
@@ -458,8 +521,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         } catch (err) {
             console.error(err);
-            Toast.show('Something went wrong. Please try again.', 'error');
+            Toast.show('Could not run the forecast. Try again.', 'error');
         } finally {
+            if (resultsSk) { resultsSk.stop(); skHost.classList.add('hidden'); }
             isCalculating = false;
         }
     }
@@ -1047,11 +1111,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 c.moveTo(x, yScale.top);
                 c.lineTo(x, yScale.bottom);
                 c.lineWidth = 1.5;
-                c.strokeStyle = 'rgba(33,37,41,0.35)';
+                c.strokeStyle = ChartTheme.get().marker;
                 c.setLineDash([4, 4]);
                 c.stroke();
                 c.setLineDash([]);
-                c.fillStyle = '#495057';
+                c.fillStyle = ChartTheme.get().text;
                 c.font = '600 10px ' + (window.getComputedStyle(document.body).fontFamily || 'sans-serif');
                 c.textAlign = 'center';
                 c.fillText('TODAY', x, yScale.top - 8);
@@ -1059,6 +1123,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         };
 
+        ChartTheme.applyDefaults();
+        const T = ChartTheme.get();
         forecastChart = new Chart(ctx, {
             type: 'line',
             data: {
@@ -1066,11 +1132,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     {
                         label: 'Actual Sales',
                         data: actualData,
-                        borderColor: '#0d6efd',
-                        backgroundColor: 'rgba(13,110,253,0.1)',
+                        borderColor: T.actual,
+                        backgroundColor: T.actualFill,
                         borderWidth: 2.5,
                         pointRadius: (pt) => (pt.raw && pt.raw.y > 0 ? 4 : 0),      // a dot only on the days that had sales
-                        pointBackgroundColor: '#0d6efd',
+                        pointBackgroundColor: T.actual,
                         fill: true,
                         tension: 0,                                                  // straight segments: a peak stays on its day
                         spanGaps: false
@@ -1078,13 +1144,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     {
                         label: 'Forecast',
                         data: forecastData,
-                        borderColor: '#dc3545',
+                        borderColor: T.forecast,
                         borderWidth: 3,
                         borderDash: [8, 4],
                         // small dots for the weeks already past, triangles for this week and the weeks ahead (none on the end edge)
                         pointRadius: (pt) => (!pt.raw || pt.raw.x >= axisMax ? 0 : (pt.raw.x >= dayCtx.todayMs ? 6 : 2)),
                         pointStyle: (pt) => (pt.raw && pt.raw.x >= dayCtx.todayMs ? 'triangle' : 'circle'),
-                        pointBackgroundColor: '#dc3545',
+                        pointBackgroundColor: T.forecast,
                         fill: false,
                         tension: 0,
                         spanGaps: true
@@ -1092,7 +1158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     {
                         label: 'Upper Range',
                         data: upperData,
-                        borderColor: 'rgba(255,193,7,0.6)',
+                        borderColor: T.range,
                         borderWidth: 1,
                         borderDash: [3, 3],
                         pointRadius: 0,
@@ -1102,12 +1168,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     {
                         label: 'Lower Range',
                         data: lowerData,
-                        borderColor: 'rgba(255,193,7,0.6)',
+                        borderColor: T.range,
                         borderWidth: 1,
                         borderDash: [3, 3],
                         pointRadius: 0,
                         fill: '-1',
-                        backgroundColor: 'rgba(255,193,7,0.12)',
+                        backgroundColor: T.rangeFill,
                         spanGaps: true
                     }
                 ]
@@ -1146,20 +1212,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                         },
                         ticks: {
                             maxRotation: 45,
+                            color: T.text,
                             font: { size: 10 },
                             callback: (v) => new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
                         },
-                        grid: { color: 'rgba(0,0,0,0.05)' }
+                        grid: { color: T.grid }
                     },
                     y: {
                         beginAtZero: true,
                         title: {
                             display: true,
                             text: 'Units Sold / Expected',
+                            color: T.text,
                             font: { size: 11 }
                         },
-                        ticks: { precision: 0 },
-                        grid: { color: 'rgba(0,0,0,0.05)' }
+                        ticks: { precision: 0, color: T.text },
+                        grid: { color: T.grid }
                     }
                 }
             }
@@ -1239,7 +1307,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function compareAllMethods() {
         const productId = productSelect?.value;
-        if (!productId) { Toast.show('Please select a product first.', 'warning'); return; }
+        if (!productId) { Toast.show('Select a product first.', 'warning'); return; }
 
         compareBtn.disabled    = true;
         compareBtn.textContent = 'Comparing…';
@@ -1287,7 +1355,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             Toast.show('Error comparing methods.', 'error');
         } finally {
             compareBtn.disabled    = false;
-            compareBtn.textContent = 'Compare All Methods';
+            compareBtn.textContent = 'Compare all methods';
         }
     }
 
@@ -1429,7 +1497,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function checkUrlParams() {
         const params    = new URLSearchParams(window.location.search);
-        const productId = params.get('product');
+        let productId = params.get('product');
+        // No link given: come back to the product and method that were on screen before a refresh
+        const saved = PageState.get('forecast');
+        if (!productId && saved && saved.product && productSelect && Array.from(productSelect.options).some(o => o.value === String(saved.product))) {
+            productSelect.value = String(saved.product);
+            if (saved.algo && saved.algo !== currentAlgorithm) document.querySelector(`.algo-card[data-algo="${saved.algo}"]`)?.click();
+            else setTimeout(runForecast, 600);
+            return;
+        }
         if (productId && productSelect) {
             productSelect.value = productId;
             setTimeout(runForecast, 600);

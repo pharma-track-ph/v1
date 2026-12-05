@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="../css/categories.css">
 </head>
 <body class="confined-page">
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
 
     <aside class="sidebar" id="sidebar">
@@ -63,7 +64,7 @@
             <div class="inv-toolbar">
                 <div class="search-wrap">
                     <input type="text" id="inv-search" class="form-control"
-                           placeholder="Search by name, batch, barcode…">
+                           placeholder="Search by name, Item No., barcode…">
                 </div>
                 <select id="inv-filter-cat" class="form-control" style="width:auto">
                     <option value="">All Categories</option>
@@ -81,8 +82,8 @@
                     <strong id="inv-total-count">—</strong> products
                 </span>
                 <button class="btn btn-outline" id="btn-import-csv">Import CSV/Excel</button>
-                <button class="btn btn-outline" id="btn-download-template">Download Template</button>
-                <button class="btn btn-outline" id="btn-manage-categories">Manage Categories</button>
+                <button class="btn btn-outline" id="btn-download-template">Download template</button>
+                <button class="btn btn-outline" id="btn-manage-categories">Manage categories</button>
                 <div class="export-dropdown" id="export-dropdown">
                     <button class="btn btn-outline" id="btn-export-toggle">Export ▾</button>
                     <div class="export-menu hidden" id="export-menu">
@@ -91,7 +92,7 @@
                         <button class="export-menu-item" data-format="word">Word (.docx)</button>
                     </div>
                 </div>
-                <button class="btn btn-primary" id="btn-add-product">＋ Add Product</button>
+                <button class="btn btn-primary" id="btn-add-product">＋ Add product</button>
                 <input type="file" id="csv-import-input" accept=".csv,.xlsx,.xls" style="display:none">
             </div>
             <div class="inv-limit-note" id="inv-limit-note" hidden>Showing the first 100. Type more to narrow it down.</div>
@@ -119,11 +120,7 @@
                                 <th>Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="inv-tbody">
-                            <tr><td colspan="7" class="text-center" style="padding:40px">
-                                <div class="spinner" style="margin:0 auto"></div>
-                            </td></tr>
-                        </tbody>
+                        <tbody id="inv-tbody"></tbody>
                     </table>
                 </div>
             </div>
@@ -138,7 +135,7 @@
 <div class="modal-overlay" id="product-modal">
     <div class="modal modal-lg">
         <div class="modal-header">
-            <h3 id="modal-title">Add New Product</h3>
+            <h3 id="modal-title">Add new product</h3>
             <button class="btn-close btn-close-modal">✕</button>
         </div>
         <div class="modal-body">
@@ -274,7 +271,7 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-light btn-close-modal">Cancel</button>
-            <button class="btn btn-primary" type="button" id="btn-submit-product">Add Product</button>
+            <button class="btn btn-primary" type="button" id="btn-submit-product">Add product</button>
         </div>
     </div>
 </div>

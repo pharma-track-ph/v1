@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="../css/receipt.css">
 </head>
 <body class="confined-page">
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
@@ -61,10 +62,10 @@
         <main class="page-content">
             <!-- Tabs -->
             <div class="report-tabs">
-                <button class="report-tab active" data-tab="sales">Sales Report</button>
-                <button class="report-tab" data-tab="expired">Expired Inventory</button>
-                <button class="report-tab" data-tab="void">Void Report</button>
-                <button class="report-tab" data-tab="register">Register Report</button>
+                <button class="report-tab active" data-tab="sales">Sales report</button>
+                <button class="report-tab" data-tab="expired">Expired inventory</button>
+                <button class="report-tab" data-tab="void">Void report</button>
+                <button class="report-tab" data-tab="register">Register report</button>
             </div>
 
             <!-- SALES TAB -->
@@ -78,7 +79,7 @@
                         <input type="date" id="report-start">
                         <label>To</label>
                         <input type="date" id="report-end">
-                        <button class="btn btn-primary btn-sm" id="btn-run-report">Generate Report</button>
+                        <button class="btn btn-primary btn-sm" id="btn-run-report">Generate report</button>
                     </div>
 
                     <!-- User filter - Admin and Owner only -->
@@ -189,7 +190,7 @@
                         <input type="date" id="void-start">
                         <label>To</label>
                         <input type="date" id="void-end">
-                        <button class="btn btn-primary btn-sm" id="btn-run-void">Generate Report</button>
+                        <button class="btn btn-primary btn-sm" id="btn-run-void">Generate report</button>
                     </div>
 
                     <div class="user-filter-inline" style="display:none">
@@ -242,7 +243,7 @@
                         <input type="date" id="register-start">
                         <label>To</label>
                         <input type="date" id="register-end">
-                        <button class="btn btn-primary btn-sm" id="btn-run-register">Generate Report</button>
+                        <button class="btn btn-primary btn-sm" id="btn-run-register">Generate report</button>
                     </div>
 
                     <div class="user-filter-inline" style="display:none">
@@ -326,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
             overlay.className = 'modal-overlay';
             overlay.id = 'partial-void-view-modal';
             overlay.innerHTML = `
-                <div class="modal" style="max-width:640px">
+                <div class="modal modal-lg">
                     <div class="modal-header">
                         <h3 id="pvv-title">Partial Void</h3>
                         <button class="btn-close" id="pvv-close">X</button>
@@ -346,7 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.ensureModal();
             const body = document.getElementById('pvv-body');
             document.getElementById('pvv-title').textContent = 'Partial Void';
-            body.innerHTML = '<p class="text-muted" style="text-align:center;padding:24px">Loading...</p>';
+            body.innerHTML = '<p class="state-msg">Loading…</p>';
             Modal.open('partial-void-view-modal');
 
             const res = await API.get(`/reports/partial-void/${orderId}`);
@@ -562,12 +563,16 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadSalesReport(start, end) {
         setRangeNote('sales-range-note', start, end);
         const tbody = document.getElementById('sales-tbody');
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
-        document.getElementById('sales-summary-chips').style.display = 'none';
+        const sk = Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading sales report' });
+        document.getElementById('sales-summary-chips').style.display = 'flex';
+        const skChips = Skeleton.values(['chip-total-sales', 'chip-total-cost', 'chip-profit', 'chip-txn-count', 'chip-discount'], null);
 
         const data = await API.get(`/reports/sales?start_date=${start}&end_date=${end}&limit=500${reportUserId ? '&user_id=' + encodeURIComponent(reportUserId) : ''}`);
+        sk.stop();
+        skChips.stop();
         if (!data?.success) {
             Toast.show('Failed to load report.', 'error');
+            document.getElementById('sales-summary-chips').style.display = 'none';
             tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:24px">Failed to load data.</td></tr>';
             return;
         }
@@ -637,10 +642,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <tr class="detail-row hidden" id="order-detail-${o.order_number}">
                 <td colspan="10">
                     <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">
-                        <button type="button" class="btn btn-light btn-sm btn-print-receipt" data-key="${o.order_number}">Print Receipt</button>
-                        ${o.parent_order_number ? `<button type="button" class="btn btn-light btn-sm btn-view-partial" data-id="${o.id}">View Partial Void</button>` : ''}
+                        <button type="button" class="btn btn-light btn-sm btn-print-receipt" data-key="${o.order_number}">Print receipt</button>
+                        ${o.parent_order_number ? `<button type="button" class="btn btn-light btn-sm btn-view-partial" data-id="${o.id}">View partial void</button>` : ''}
                     </div>
-                    ${o.parent_order_number ? `<div style="font-size:0.82rem;margin-bottom:8px"><strong>Replacement receipt</strong> for ${escHtml(o.parent_order_number)} (a partial void). The original receipt is in the Void Report.</div>` : ''}
+                    ${o.parent_order_number ? `<div style="font-size:0.82rem;margin-bottom:8px"><strong>Replacement receipt</strong> for ${escHtml(o.parent_order_number)} (a partial void). The original receipt is in the Void report.</div>` : ''}
                     <strong style="font-size:0.82rem">Items Sold:</strong>
                     ${orderItemsTable(o)}
                 </td>
@@ -679,6 +684,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.report-tab').forEach(t => t.classList.remove('active'));
             tab.classList.add('active');
             const id = tab.dataset.tab;
+            PageState.set('tab', id);
             document.getElementById('tab-sales').style.display    = id === 'sales'    ? '' : 'none';
             document.getElementById('tab-expired').style.display  = id === 'expired'  ? '' : 'none';
             document.getElementById('tab-void').style.display     = id === 'void'     ? '' : 'none';
@@ -744,11 +750,13 @@ document.addEventListener('DOMContentLoaded', () => {
         expiredCurrentRange = params;
         setRangeNote('expired-range-note', params.start_date, params.end_date, 'Showing all expired stock up to today');
         const tbody = document.getElementById('expired-tbody');
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
-        document.getElementById('expired-stats').innerHTML = '';
+        const sk = Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading expired inventory' });
+        const skStats = Skeleton.show(document.getElementById('expired-stats'), { html: Skeleton.block('64px', '180px') + Skeleton.block('64px', '180px'), label: null });
 
         const qs = new URLSearchParams(params).toString();
         const data = await API.get('/reports/expired' + (qs ? '?' + qs : ''));
+        sk.stop();
+        skStats.stop();
         if (!data?.success) {
             Toast.show('Failed to load expired inventory.', 'error');
             tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted" style="padding:24px">Failed to load data.</td></tr>';
@@ -855,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadVoidReport(start, end) {
         setRangeNote('void-range-note', start, end);
         const tbody = document.getElementById('void-tbody');
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+        const sk = Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading void report' });
 
         const params = new URLSearchParams({ limit: 500 });
         if (start) params.set('start_date', start);
@@ -863,6 +871,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (reportUserId) params.set('user_id', reportUserId);
         const data = await API.get('/reports/void?' + params.toString());
+        sk.stop();
         if (!data?.success) {
             Toast.show('Failed to load void report.', 'error');
             tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:24px">Failed to load data.</td></tr>';
@@ -988,7 +997,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <strong>Partial void.</strong> Voided: ${(o.voided_items || []).map(v => `${escHtml(v.name)} x${v.quantity} (${Fmt.currency(v.amount)})`).join(', ') || '-'}.
                         Refund ${Fmt.currency(o.refund_amount || 0)}. The remaining items are on <strong>${escHtml(o.replaced_by_order_number || 'a new receipt')}</strong>.
                         <div style="margin-top:8px">
-                            <button type="button" class="btn btn-light btn-sm btn-view-partial" data-id="${o.id}">View Partial Void</button>
+                            <button type="button" class="btn btn-light btn-sm btn-view-partial" data-id="${o.id}">View partial void</button>
                         </div>
                     </div>` : ''}
                     <strong style="font-size:0.82rem">Items Sold (before void):</strong>
@@ -1058,8 +1067,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadRegisterReport(start, end) {
         setRangeNote('register-range-note', start, end);
         const tbody = document.getElementById('register-tbody');
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
-        document.getElementById('register-summary-chips').style.display = 'none';
+        const sk = Skeleton.show(tbody, { kind: 'table', rows: 6, label: 'Loading register report' });
+        document.getElementById('register-summary-chips').style.display = 'flex';
+        const skChips = Skeleton.values(['chip-register-count', 'chip-register-open', 'chip-register-opened', 'chip-register-sales', 'chip-register-variance'], null);
 
         const params = new URLSearchParams({ limit: 500 });
         if (start) params.set('start_date', start);
@@ -1067,8 +1077,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (reportUserId) params.set('user_id', reportUserId);
         const data = await API.get('/reports/register?' + params.toString());
+        sk.stop();
+        skChips.stop();
         if (!data?.success) {
             Toast.show('Failed to load register report.', 'error');
+            document.getElementById('register-summary-chips').style.display = 'none';
             tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:24px">Failed to load data.</td></tr>';
             return;
         }
@@ -1227,11 +1240,27 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tab === 'register') loadRegisterReport(registerStartInput.value, registerEndInput.value);
     }
 
+    // Every report shows the full skeleton look in its own tab (buttons, drop-downs, chips, table and header) while it loads
+    function withTabSkeleton(panelId, fn) {
+        return async function (...args) {
+            const sk = Skeleton.scope(document.getElementById(panelId));
+            try { return await fn.apply(this, args); } finally { sk.stop(); }
+        };
+    }
+    loadSalesReport    = withTabSkeleton('tab-sales',    loadSalesReport);
+    loadExpiredReport  = withTabSkeleton('tab-expired',  loadExpiredReport);
+    loadVoidReport     = withTabSkeleton('tab-void',     loadVoidReport);
+    loadRegisterReport = withTabSkeleton('tab-register', loadRegisterReport);
+
     limitDates();
     const initRange = getDateRange('daily');
     startInput.value = initRange.start;
     endInput.value   = initRange.end;
     loadSalesReport(initRange.start, initRange.end);
+
+    // After a refresh, come back to the report tab that was open
+    const savedTab = PageState.get('tab');
+    if (savedTab && savedTab !== 'sales') document.querySelector(`.report-tab[data-tab="${savedTab}"]`)?.click();
 });
 
 function escHtml(str) {

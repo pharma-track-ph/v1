@@ -100,13 +100,6 @@ const Receipt = {
         const row   = (label, value, cls = '') =>
             `<div class="rc-row ${cls}"><span>${label}</span><span>${value}</span></div>`;
 
-        const items = (r.items || []).map(i => `
-            <div class="rc-item">
-                <div class="rc-item-name">${esc(i.product_name)}</div>
-                <div class="rc-row"><span>${i.quantity} x ${money(i.unit_price)}</span><span>${money(i.subtotal)}</span></div>
-                ${Number(i.discount_amount) > 0 ? '<div class="rc-tag">Senior/PWD 20%</div>' : ''}
-            </div>`).join('');
-
         // Everything below the product list is the receipt's fixed layout (amounts right-aligned). On screen it is 37 characters
         // wide; the PRINTED receipt is narrower (PRINT_WIDTH) to match the printer.
         const W = options.width || Money.RECEIPT_WIDTH, c = v => Money.toCents(v || 0);
@@ -118,6 +111,32 @@ const Receipt = {
             totalDue: c(r.total), tendered: c(r.amount_tendered), change: c(r.change),
             vatableSales: c(r.vatable_sales), vat: c(r.tax), vatExemptSales: c(r.vat_exempt_sales)
         };
+
+        // Per-item labels and reduced values. A newer order (every item row carries its SC/PWD flag) splits the receipt's own
+        // stored VAT-exempted and discount amounts across its lines, so the lines add up to the printed summary. An older order
+        // keeps its old single tag and shows no per-item values. Display only: no total is touched.
+        const rowsItems = r.items || [];
+        const perItem = rowsItems.length > 0 && hasSplit && rowsItems.every(i => i.is_scpwd !== null && i.is_scpwd !== undefined);
+        let split = null, lines = null;
+        if (perItem) {
+            lines = rowsItems.map(i => ({ grossCents: Money.toCents(i.unit_price) * Number(i.quantity), taxExempt: !!Number(i.is_tax_exempt), scpwd: Number(i.is_scpwd) === 1 }));
+            split = Money.splitDeductions(lines, { vatExempted: calc.vatExempted, discount: calc.discount });
+        }
+        const items = rowsItems.map((i, idx) => {
+            let extra = '';
+            if (perItem) {
+                extra = Money.itemNotes(lines[idx], split.vat[idx], split.discount[idx])
+                    .map(n => `<div class="rc-row rc-note"><span>${esc(n.label)}</span><span>${esc(n.value)}</span></div>`).join('');
+            } else if (Number(i.discount_amount) > 0) {
+                extra = '<div class="rc-tag">Senior/PWD 20%</div>';
+            }
+            return `
+            <div class="rc-item">
+                <div class="rc-item-name">${esc(i.product_name)}</div>
+                <div class="rc-row"><span>${i.quantity} x ${money(i.unit_price)}</span><span>${money(i.subtotal)}</span></div>
+                ${extra}
+            </div>`;
+        }).join('');
         // The labels: an old receipt with no VAT split only knows ONE discount ("Discount", not "SC/PWD"), and on the narrower
         // printed receipt the long SC/PWD label is shortened so it still fits on one line with its amount
         const labelFor = (label) => {

@@ -483,8 +483,10 @@
     border-radius: 16px;
     max-width: 900px;
     width: 100%;
-    max-height: 85vh;
-    overflow-y: auto;
+    max-height: calc(100dvh - 40px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     box-shadow: 0 20px 60px rgba(0,0,0,0.2);
 }
 
@@ -505,7 +507,8 @@
 .modal-header h3  { font-size: 1.1rem; font-weight: 700; margin: 0; }
 .modal-close      { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--secondary); width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; padding: 0; }
 .modal-close:hover { background: var(--gray-100); }
-.modal-body       { padding: 20px; }
+.modal-body       { padding: 20px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.modal-content > .modal-header { flex-shrink: 0; }
 
 .comparison-recommendation {
     margin-top: 20px;
@@ -702,6 +705,23 @@ body.dark-mode .trending-card {
     background:   linear-gradient(135deg, #1e2a45 0%, var(--white) 100%);
     border-color: #2d3a5c;
 }
+
+body.dark-mode .trend-badge.up   { background: var(--success-light); color: var(--badge-success-text); }
+body.dark-mode .trend-badge.down { background: var(--danger-light);  color: var(--badge-danger-text); }
+
+body.dark-mode .trend-value,
+body.dark-mode .restock-action .restock-qty,
+body.dark-mode .algo-card.active .algo-name,
+body.dark-mode .btn-outline-secondary,
+body.dark-mode .data-details summary,
+body.dark-mode .algo-explainer-text h4 { color: var(--primary-text); }
+
+body.dark-mode .btn-outline-secondary:hover,
+body.dark-mode .comparison-recommendation { background: #1a2540; }
+
+/* Chart legend swatches match the dark-mode line colors */
+body.dark-mode .legend-color.blue { background: #6ea8fe; }
+body.dark-mode .legend-color.red  { background: #f87171; }
 
 body.dark-mode .trend-badge.stable {
     background: #3a3f4a;

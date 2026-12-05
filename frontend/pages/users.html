@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="../css/users.css">
 </head>
 <body class="confined-page">
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
 
     <aside class="sidebar" id="sidebar">
@@ -61,25 +62,25 @@
         <main class="page-content">
             <!-- User Stats -->
             <div class="user-stats">
-                <div class="user-stat-card">
+                <div data-sk class="user-stat-card">
                     <div>
                         <div class="user-stat-label">Total Users</div>
                         <div class="user-stat-value" id="stat-total">—</div>
                     </div>
                 </div>
-                <div class="user-stat-card">
+                <div data-sk class="user-stat-card">
                     <div>
                         <div class="user-stat-label">Owners</div>
                         <div class="user-stat-value" id="stat-owners">—</div>
                     </div>
                 </div>
-                <div class="user-stat-card">
+                <div data-sk class="user-stat-card">
                     <div>
                         <div class="user-stat-label">Admins</div>
                         <div class="user-stat-value" id="stat-admins">—</div>
                     </div>
                 </div>
-                <div class="user-stat-card">
+                <div data-sk class="user-stat-card">
                     <div>
                         <div class="user-stat-label">Pharmacists</div>
                         <div class="user-stat-value" id="stat-cashiers">—</div>
@@ -104,7 +105,7 @@
                     <option value="1">Active</option>
                     <option value="0">Inactive</option>
                 </select>
-                <button class="btn btn-primary" id="btn-add-user">＋ Add User</button>
+                <button class="btn btn-primary" id="btn-add-user">＋ Add user</button>
             </div>
 
             <!-- Users Table -->
@@ -122,11 +123,7 @@
                                 <th class="action-cell">Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="users-tbody">
-                            <tr><td colspan="7" class="text-center" style="padding:40px">
-                                <div class="spinner" style="margin:0 auto"></div>
-                            </td></tr>
-                        </tbody>
+                        <tbody id="users-tbody"></tbody>
                     </table>
                 </div>
             </div>
@@ -139,9 +136,9 @@
 
 <!-- Add / Edit User Modal -->
 <div class="modal-overlay" id="user-modal">
-    <div class="modal">
+    <div class="modal modal-md">
         <div class="modal-header">
-            <h3 id="user-modal-title">Add New User</h3>
+            <h3 id="user-modal-title">Add new user</h3>
             <button class="btn-close btn-close-modal">✕</button>
         </div>
         <div class="modal-body">
@@ -203,16 +200,16 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-light btn-close-modal">Cancel</button>
-            <button class="btn btn-primary" type="button" id="btn-submit-user">Add User</button>
+            <button class="btn btn-primary" type="button" id="btn-submit-user">Add user</button>
         </div>
     </div>
 </div>
 
 <!-- Change Password Modal -->
 <div class="modal-overlay" id="pw-modal">
-    <div class="modal">
+    <div class="modal modal-md">
         <div class="modal-header">
-            <h3>Change Password</h3>
+            <h3>Change password</h3>
             <button class="btn-close btn-close-pw">✕</button>
         </div>
         <div class="modal-body">
@@ -234,16 +231,16 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-light btn-close-pw">Cancel</button>
-            <button class="btn btn-primary" id="btn-save-pw">Update Password</button>
+            <button class="btn btn-primary" id="btn-save-pw">Update password</button>
         </div>
     </div>
 </div>
 
 <!-- Email Change Verification (OTP) Modal -->
 <div class="modal-overlay" id="email-otp-modal">
-    <div class="modal" style="max-width:400px">
+    <div class="modal modal-sm">
         <div class="modal-header">
-            <h3>Verify Email Change</h3>
+            <h3>Verify email change</h3>
             <button class="btn-close btn-close-email-otp">✕</button>
         </div>
         <div class="modal-body">
@@ -276,9 +273,9 @@
 
 <!-- Action Verification (OTP) Modal -->
 <div class="modal-overlay" id="action-otp-modal">
-    <div class="modal" style="max-width:400px">
+    <div class="modal modal-sm">
         <div class="modal-header">
-            <h3>Verify This Action</h3>
+            <h3>Verify this action</h3>
             <button class="btn-close btn-close-action-otp">✕</button>
         </div>
         <div class="modal-body">

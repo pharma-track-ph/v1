@@ -78,13 +78,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Load audit logs from API
     async function loadAuditLogs() {
-        if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding:40px">
-                <div class="spinner" style="margin:0 auto"></div>
-            </td></tr>`;
-        }
+        const sk = Skeleton.show(tbody, { kind: 'table', rows: 8, label: 'Loading audit log' });
 
         const data = await API.get('/auth/audit-logs?limit=500');
+        sk.stop();
+        Skeleton.clear('.audit-stat-card');
 
         if (!data?.success) {
             Toast.show('Failed to load audit logs.', 'error');

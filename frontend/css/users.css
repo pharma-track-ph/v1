@@ -29,6 +29,11 @@
 }
 
 .role-badge.super_admin { background: #ede7f6; color: #6d28d9; }
+body.dark-mode .role-badge.super_admin { background: #2d2550; color: #c4b5fd; }
+body.dark-mode .user-stat-icon.purple,
+body.dark-mode .user-stat-icon.owner { background: #2d2550; }
+body.dark-mode .role-badge.admin,
+body.dark-mode .self-badge { color: var(--primary-text-hover); }
 .role-badge.admin       { background: var(--primary-light); color: var(--primary-dark); }
 .role-badge.cashier     { background: var(--success-light); color: var(--success); }
 

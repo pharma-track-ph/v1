@@ -1,6 +1,18 @@
 /* Receipt styles (receipt.js) - On screen: the receipt shown in the POS... */
 
+/* The receipt is always light, in both themes, on screen and in print.
+   color-scheme and the light tokens below stop any dark-mode rule from reaching it. */
 .receipt {
+    color-scheme: light;
+    --white: #ffffff;
+    --dark:  #000000;
+    --secondary: #6c757d;
+    --gray-100: #f8f9fa;
+    --gray-200: #e9ecef;
+    --gray-300: #dee2e6;
+    --gray-500: #adb5bd;
+    --gray-700: #495057;
+    --gray-800: #212529;
     font-family: 'Courier New', Courier, monospace;
     font-size:   12.5px;
     line-height: 1.4;
@@ -53,6 +65,9 @@
 }
 
 .receipt .rc-tag { font-size: 0.88em; }
+
+/* Per-item labels (Tax Exempt, SC/PWD 20%) with the amount taken off that line; indented two characters under the item */
+.receipt .rc-note { padding-left: 2ch; }
 
 .receipt .rc-total {
     font-size:   1.2em;

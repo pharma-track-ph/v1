@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PharmaTrack – Login</title>
+    <title>PharmaTrack – Sign in</title>
     <link rel="icon" type="image/png" href="../images/pharmatrack-logo.png">
     <link rel="stylesheet" href="../css/global.css">
     <style>
@@ -47,7 +47,7 @@
         }
         .terms-row input { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
         .terms-row label { cursor: pointer; }
-        .terms-body { font-size: 0.82rem; line-height: 1.55; max-height: 58vh; overflow-y: auto; padding-right: 6px; }
+        .terms-body { font-size: 0.82rem; line-height: 1.55; padding-right: 6px; }
         .terms-body h4 { margin: 14px 0 4px; font-size: 0.88rem; }
         .terms-body ul { margin: 0 0 6px 18px; padding: 0; }
         .terms-body li { margin-bottom: 4px; }
@@ -57,6 +57,7 @@
 </head>
 
 <body>
+<script src="../js/theme-init.js"></script>
     <div class="login-page">
         <div class="login-card">
             <div class="login-logo">
@@ -81,7 +82,7 @@
                 <p class="error-msg" id="login-error" aria-live="polite"></p>
 
                 <button type="submit" class="btn btn-primary" id="login-btn">
-                    Sign In
+                    Sign in
                 </button>
 
                 <a href="#" class="forgot-link" id="open-forgot-password">Forgot password?</a>
@@ -96,7 +97,7 @@
 
     <!-- Terms and Conditions (opened from the sign-in form) -->
     <div class="modal-overlay" id="terms-modal">
-        <div class="modal" style="max-width:560px">
+        <div class="modal modal-md">
             <div class="modal-header">
                 <h3>Terms and Conditions</h3>
                 <button class="btn-close" id="btn-close-terms">✕</button>
@@ -176,16 +177,16 @@
             </div>
             <div class="modal-footer">
                 <button class="btn btn-light" id="btn-close-terms-footer">Close</button>
-                <button class="btn btn-primary" id="btn-agree-terms">I Agree</button>
+                <button class="btn btn-primary" id="btn-agree-terms">I agree</button>
             </div>
         </div>
     </div>
 
     <!-- Forgot Password modal (3 steps: email -> code -> new password) -->
     <div class="modal-overlay" id="forgot-password-modal">
-        <div class="modal" style="max-width:380px">
+        <div class="modal modal-sm">
             <div class="modal-header">
-                <h3>🔑 Reset Your Password</h3>
+                <h3>Reset your password</h3>
                 <button class="btn-close" id="btn-close-forgot">✕</button>
             </div>
             <div class="modal-body">
@@ -196,11 +197,11 @@
                         Enter the email on your account. We'll send a 6-digit code to it.
                     </p>
                     <div class="form-group">
-                        <label class="form-label">Email Address</label>
+                        <label class="form-label">Email address</label>
                         <input type="email" id="fp-email" class="form-control" placeholder="your@email.com" autocomplete="email">
                     </div>
                     <p class="error-msg" id="fp-email-error" aria-live="polite"></p>
-                    <button class="btn btn-primary" style="width:100%" id="fp-send-code-btn">Send Code</button>
+                    <button class="btn btn-primary" style="width:100%" id="fp-send-code-btn">Send code</button>
                 </div>
 
                 <!-- Step 2: enter the code -->
@@ -209,11 +210,11 @@
                         Enter the 6-digit code sent to <strong id="fp-otp-email-display">—</strong>. It expires in 10 minutes.
                     </p>
                     <div class="form-group">
-                        <label class="form-label">6-Digit Code</label>
+                        <label class="form-label">6-digit code</label>
                         <input type="text" id="fp-otp" class="form-control otp-input" maxlength="6" inputmode="numeric" placeholder="------" autocomplete="one-time-code">
                     </div>
                     <p class="error-msg" id="fp-otp-error" aria-live="polite"></p>
-                    <button class="btn btn-primary" style="width:100%" id="fp-verify-otp-btn">Verify Code</button>
+                    <button class="btn btn-primary" style="width:100%" id="fp-verify-otp-btn">Verify code</button>
                     <div style="text-align:center">
                         <button class="fp-resend" id="fp-resend-btn">Resend code</button>
                     </div>
@@ -225,15 +226,15 @@
                         Code verified. Choose a new password.
                     </p>
                     <div class="form-group">
-                        <label class="form-label">New Password</label>
+                        <label class="form-label">New password</label>
                         <input type="password" id="fp-new-password" class="form-control" placeholder="Min. 10 characters" autocomplete="new-password">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Confirm New Password</label>
+                        <label class="form-label">Confirm new password</label>
                         <input type="password" id="fp-confirm-password" class="form-control" placeholder="Re-enter new password" autocomplete="new-password">
                     </div>
                     <p class="error-msg" id="fp-password-error" aria-live="polite"></p>
-                    <button class="btn btn-primary" style="width:100%" id="fp-reset-password-btn">Reset Password</button>
+                    <button class="btn btn-primary" style="width:100%" id="fp-reset-password-btn">Reset password</button>
                 </div>
 
                 <!-- Step 4: success -->
@@ -242,7 +243,7 @@
                     <p style="text-align:center;font-size:0.9rem;color:var(--dark);margin-bottom:16px">
                         Your password has been updated. You can now sign in with your new password.
                     </p>
-                    <button class="btn btn-primary" style="width:100%" id="fp-back-to-login-btn">Back to Sign In</button>
+                    <button class="btn btn-primary" style="width:100%" id="fp-back-to-login-btn">Back to sign in</button>
                 </div>
 
             </div>
@@ -344,7 +345,7 @@
 
             // The Terms and Conditions must be accepted to sign in
             if (!termsBox.checked) {
-                errorEl.textContent = 'Please read and accept the Terms and Conditions to sign in.';
+                errorEl.textContent = 'Read and accept the Terms and Conditions to sign in.';
                 termsBox.focus();
                 return;
             }
@@ -367,14 +368,14 @@
                         window.location.href = 'dashboard.html';
                     }
                 } else {
-                    errorEl.textContent = result.message || 'Login failed.';
+                    errorEl.textContent = result.message || 'Could not sign in.';
                     btn.disabled = false;
-                    btn.textContent = 'Sign In';
+                    btn.textContent = 'Sign in';
                 }
             } catch (err) {
                 errorEl.textContent = 'Connection error. Is the server running?';
                 btn.disabled = false;
-                btn.textContent = 'Sign In';
+                btn.textContent = 'Sign in';
             }
         });
 
@@ -433,13 +434,13 @@
                 result = await API.post('/auth/forgot-password', { email });
             } catch (err) {
                 btn.disabled = false;
-                btn.textContent = 'Send Code';
-                errorEl.textContent = 'Connection error. Please try again.';
+                btn.textContent = 'Send code';
+                errorEl.textContent = 'Connection error. Try again.';
                 return;
             }
 
             btn.disabled = false;
-            btn.textContent = 'Send Code';
+            btn.textContent = 'Send code';
 
             if (result?.success) {
                 fpVerifiedEmail = email;
@@ -450,7 +451,7 @@
                 fpStartResendCooldown();
                 document.getElementById('fp-otp').focus();
             } else {
-                errorEl.textContent = result?.message || 'Something went wrong. Please try again.';
+                errorEl.textContent = result?.message || 'Could not send the code. Try again.';
             }
         }
         document.getElementById('fp-send-code-btn').addEventListener('click', fpSendCode);
@@ -478,7 +479,7 @@
             try {
                 result = await API.post('/auth/forgot-password', { email: fpVerifiedEmail });
             } catch (err) {
-                Toast.show('Connection error. Please try again.', 'error');
+                Toast.show('Connection error. Try again.', 'error');
                 return;
             }
             if (result?.success) {
@@ -506,13 +507,13 @@
                 result = await API.post('/auth/verify-otp', { email: fpVerifiedEmail, otp });
             } catch (err) {
                 btn.disabled = false;
-                btn.textContent = 'Verify Code';
-                errorEl.textContent = 'Connection error. Please try again.';
+                btn.textContent = 'Verify code';
+                errorEl.textContent = 'Connection error. Try again.';
                 return;
             }
 
             btn.disabled = false;
-            btn.textContent = 'Verify Code';
+            btn.textContent = 'Verify code';
 
             if (result?.success) {
                 fpResetToken = result.resetToken;
@@ -548,19 +549,19 @@
                 result = await API.post('/auth/reset-password', { resetToken: fpResetToken, newPassword, confirmPassword });
             } catch (err) {
                 btn.disabled = false;
-                btn.textContent = 'Reset Password';
-                errorEl.textContent = 'Connection error. Please try again.';
+                btn.textContent = 'Reset password';
+                errorEl.textContent = 'Connection error. Try again.';
                 return;
             }
 
             btn.disabled = false;
-            btn.textContent = 'Reset Password';
+            btn.textContent = 'Reset password';
 
             if (result?.success) {
                 document.getElementById('email').value = fpVerifiedEmail;
                 fpShowStep('fp-step-success');
             } else {
-                errorEl.textContent = result?.message || 'Could not reset password. Please start over.';
+                errorEl.textContent = result?.message || 'Could not reset password. Start over.';
             }
         }
         document.getElementById('fp-reset-password-btn').addEventListener('click', fpResetPassword);

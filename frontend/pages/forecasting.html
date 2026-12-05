@@ -11,6 +11,7 @@
     <script src="../vendor/chart.umd.js"></script>
 </head>
 <body>
+<script src="../js/theme-init.js"></script>
 <div class="app-container">
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
@@ -62,18 +63,16 @@
         <main class="page-content">
 
             <!-- TRENDING PRODUCTS -->
-            <div class="trending-section">
+            <div data-sk class="trending-section">
                 <div class="section-header">
                     <h4>Trending Products <span style="font-weight:400;font-size:0.85rem">(Last 4 weeks vs previous 4 weeks)</span></h4>
                     <p class="section-hint">Click any card to view its detailed forecast</p>
                 </div>
-                <div class="trending-grid" id="trending-grid">
-                    <div class="loading-placeholder">Loading trending products…</div>
-                </div>
+                <div class="trending-grid" id="trending-grid"></div>
             </div>
 
             <!-- RESTOCK SUGGESTIONS -->
-            <div class="restock-suggestions" id="restock-section" style="display:none">
+            <div data-sk class="restock-suggestions" id="restock-section" style="display:none">
                 <h4>What to Restock This Week</h4>
                 <div class="restock-grid" id="restock-grid"></div>
             </div>
@@ -100,8 +99,8 @@
                         <div class="filter-buttons">
                             <button class="btn-filter active" data-filter="all">All</button>
                             <button class="btn-filter" data-filter="trending">Trending</button>
-                            <button class="btn-filter" data-filter="lowstock">Low Stock</button>
-                            <button class="btn-filter" data-filter="expiring">Expiring Soon</button>
+                            <button class="btn-filter" data-filter="lowstock">Low stock</button>
+                            <button class="btn-filter" data-filter="expiring">Expiring soon</button>
                         </div>
                     </div>
                 </div>
@@ -170,10 +169,13 @@
 
                 <div class="action-row">
                     <button class="btn btn-outline" id="btn-compare-all">
-                        Compare All Methods
+                        Compare all methods
                     </button>
                 </div>
             </div>
+
+            <!-- Placeholder shown while the first forecast loads; the real results below stay hidden until they are ready -->
+            <div id="forecast-results-skeleton" class="hidden"></div>
 
             <!-- FORECAST RESULTS -->
             <div id="forecast-results" class="hidden">

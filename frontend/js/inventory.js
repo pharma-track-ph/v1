@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return invLayout;
     };
+    let invLoadedOnce = false;   // placeholder rows are only for the first load; later searches and filters keep the table on screen (declared here, above the first loadProducts() call)
     let editingId     = null; // representative row id of the brand being edited
     let editingName   = '';   // that brand's name (shown in the Remove confirmation)
     let currentItems  = [];   // Item No. entries for the brand currently open in the modal
@@ -245,9 +246,9 @@ document.addEventListener('DOMContentLoaded', () => {
             overlay.className = 'modal-overlay';
             overlay.id = 'manage-categories-modal';
             overlay.innerHTML = `
-                <div class="modal modal-sev modal-sev-info" style="max-width:640px">
+                <div class="modal modal-sev modal-sev-info modal-lg">
                     <div class="modal-header">
-                        <h3>Manage Categories</h3>
+                        <h3>Manage categories</h3>
                         <button class="btn-close" id="mc-close">X</button>
                     </div>
                     <div class="modal-body" style="max-height:62vh;overflow-y:auto">
@@ -267,7 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="modal-footer">
                         <button class="btn btn-light" id="mc-close-2">Close</button>
                         <button class="btn btn-danger" id="mc-delete" disabled>Delete</button>
-                        <button class="btn btn-primary" id="mc-add">Add Category</button>
+                        <button class="btn btn-primary" id="mc-add">Add category</button>
                     </div>
                 </div>`;
             document.body.appendChild(overlay);
@@ -327,7 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     overlay.className = 'modal-overlay';
                     overlay.id = 'category-name-modal';
                     overlay.innerHTML = `
-                        <div class="modal modal-sev modal-sev-info" style="max-width:420px">
+                        <div class="modal modal-sev modal-sev-info modal-sm">
                             <div class="modal-header"><h3 id="cn-title"></h3></div>
                             <div class="modal-body">
                                 <p class="mc-note" id="cn-intro"></p>
@@ -364,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('cn-ok').onclick = () => {
                     const names = [...holder.querySelectorAll('.cn-input')].map(i => i.value.trim().replace(/\s+/g, ' ')).filter(Boolean);
                     const err = document.getElementById('cn-error');
-                    if (names.length < labels.length && !allowMore) { err.textContent = 'Please fill in every name.'; return; }
+                    if (names.length < labels.length && !allowMore) { err.textContent = 'Enter a name in every field.'; return; }
                     if (allowMore && names.length < 2) { err.textContent = 'Give at least two names.'; return; }
                     if (names.some(n => n.includes('|'))) { err.textContent = 'A name cannot contain the | character.'; return; }
                     if (names.some(n => n.length > 60)) { err.textContent = 'A name can be at most 60 characters.'; return; }
@@ -379,7 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
         async apply(kind, payload, title, message) {
             const ok = await TypedConfirm.show({
                 title, message,
-                confirmText:  'Apply Change',
+                confirmText:  'Apply change',
                 finalMessage: 'This changes every product that uses it.'
             });
             if (!ok) return;
@@ -409,7 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <small>${b.categories.length === 1 ? 'Only category' : 'Categories'}: ${escHtml(b.categories.join(', '))}</small></div></div>`).join('');
             const more = n > 8 ? `<div class="dlg-item"><div><small>and ${n - 8} more</small></div></div>` : '';
             await ConfirmDialog.show({
-                title:       'Cannot Delete This Category',
+                title:       'Cannot delete this category',
                 html:        `<div class="dlg-alert warn" style="margin-top:0">${lead}</div>
                               <div class="dlg-items" style="margin-top:12px">${rows}${more}</div>
                               <div class="dlg-alert info">Every product needs at least one category. Give ${n === 1 ? 'that product' : 'those products'} another category first (Edit Product), or use <strong>Rename</strong> instead. Nothing was changed.</div>`,
@@ -434,7 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Add a category to the list (it can be ticked on products afterwards)
         async add() {
-            const names = await this.askNames({ title: 'Add Category', intro: 'Add a category to the list. You can tick it on products afterwards.', labels: ['Category name'], confirmText: 'Add' });
+            const names = await this.askNames({ title: 'Add category', intro: 'Add a category to the list. You can tick it on products afterwards.', labels: ['Category name'], confirmText: 'Add' });
             if (!names) return;
             const res = await API.post('/inventory/categories', { name: names[0] });
             if (res?.success) {
@@ -467,7 +468,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 overlay.className = 'modal-overlay';
                 overlay.id = 'import-result-modal';
                 overlay.innerHTML = `
-                    <div class="modal modal-sev modal-sev-info" style="max-width:680px">
+                    <div class="modal modal-sev modal-sev-info modal-lg">
                         <div class="modal-header">
                             <h3>Import Results</h3>
                             <button class="btn-close" id="ir-close">X</button>
@@ -508,6 +509,10 @@ document.addEventListener('DOMContentLoaded', () => {
         cleaned.searchParams.delete('edit');
         history.replaceState(null, '', cleaned.pathname + cleaned.search + cleaned.hash);
         Promise.resolve(categoriesReady).then(() => openEditModal(parseInt(urlEdit, 10)));
+    } else {
+        // After a refresh, reopen the Add / Edit product window the person had open
+        PageState.onRestore('product-modal', (st) => Promise.resolve(categoriesReady).then(() => (st.id ? openEditModal(st.id) : openAddModal())));
+        PageState.restore();
     }
 
     // Filters
@@ -614,6 +619,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // LOAD PRODUCTS
+
     async function loadProducts(ctx = {}) {
         const search   = searchInput?.value.trim() || '';
         const category = categoryFilter?.value     || '';
@@ -621,14 +627,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const params = new URLSearchParams({ search, category, status });
         // ctx comes from the search box (a cancel signal and a stale check); the filters call this with nothing
-        const data   = await OfflineAPI.get(`/inventory?${params}`, { signal: ctx.signal });
+        const sk     = invLoadedOnce ? null : Skeleton.show(tbody, { kind: 'table', rows: 8, label: 'Loading inventory' });
+        const skCount = invLoadedOnce ? null : Skeleton.values(['inv-total-count'], null);
+        let data;
+        try { data = await OfflineAPI.get(`/inventory?${params}`, { signal: ctx.signal }); }
+        finally { if (sk) sk.stop(); if (skCount) skCount.stop(); }
         if (data?.aborted || (typeof ctx.isStale === 'function' && ctx.isStale())) return;   // cancelled, or a newer search exists
 
         if (!data?.success) {
             Toast.show('Failed to load products.', 'error');
+            if (sk && tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Failed to load products. Check your connection.</td></tr>';
             return;
         }
 
+        invLoadedOnce = true;
         products = data.data;
         // A typed search shows at most 100 products: say so, and ask for a narrower search
         if (totalCount) totalCount.textContent = data.truncated ? `${products.length} of ${data.total}` : products.length;
@@ -842,7 +854,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (g?.qty && qtyEl)    qtyEl.value = g.qty;
                 // Focus Stock Quantity (selected, ready to type); Tab then goes to the Expiration Date. Done once the popup is really visible.
                 Modal.focusWhenVisible(document.getElementById('product-modal'), qtyEl, true);
-                Toast.show(`${result.name}: enter the new batch's expiry date and quantity, then add it.`, 'info');
+                Toast.show(`${result.name}: enter the expiry date and quantity for the new Item No., then add it.`, 'info');
             } else {
                 // A code we have never seen: Add New Product with the barcode filled in
                 openAddModal();
@@ -871,15 +883,15 @@ document.addEventListener('DOMContentLoaded', () => {
     function openAddModal() {
         editingId    = null;
         currentItems = [];
-        if (modalTitle) modalTitle.textContent = 'Add New Product';
+        if (modalTitle) modalTitle.textContent = 'Add new product';
         productForm?.reset();
         CategoryPicker.setValue('');
         document.getElementById('field-first-item-row')?.classList.remove('hidden');
         document.getElementById('edit-only-item-section')?.classList.add('hidden');
         document.getElementById('field-barcode-preview')?.classList.add('hidden');
-        if (submitBtn) submitBtn.textContent = 'Add Product';
+        if (submitBtn) submitBtn.textContent = 'Add product';
         // Focus lands on Brand Name once the popup is really on screen (a button click, a scan and a repeated scan all do this)
-        Modal.open('product-modal', { focus: '#field-name' });
+        Modal.open('product-modal', { focus: '#field-name', state: { id: null } });
     }
 
     async function openEditModal(id) {
@@ -915,10 +927,10 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('edit-only-item-section')?.classList.remove('hidden');
         document.getElementById('field-barcode-preview')?.classList.remove('hidden');
         document.getElementById('add-item-form')?.classList.add('hidden');
-        if (submitBtn) submitBtn.textContent = 'Save Changes';
+        if (submitBtn) submitBtn.textContent = 'Save changes';
 
         renderItemList();
-        Modal.open('product-modal');
+        Modal.open('product-modal', { state: { id } });
 
         // Barcode preview - every product always has a real, persisted barcode value
         const barcodeValueText = document.getElementById('barcode-value-text');
@@ -1253,7 +1265,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const confirmed = await ConfirmDialog.show({
             title:       editingId ? 'Confirm Changes' : 'Confirm New Product',
             message:     summary,
-            confirmText: editingId ? 'Save Changes' : 'Add Product',
+            confirmText: editingId ? 'Save changes' : 'Add product',
             danger:      false
         });
 
@@ -1272,7 +1284,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             if (submitBtn) {
                 submitBtn.disabled    = false;
-                submitBtn.textContent = editingId ? 'Save Changes' : 'Add Product';
+                submitBtn.textContent = editingId ? 'Save changes' : 'Add product';
             }
         }
 
@@ -1291,7 +1303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const p = products.find(x => x.id === id);
         if (!p) return;
         const confirmed = await TypedConfirm.show({
-            title:       'Remove Product',
+            title:       'Remove product',
             message:     `Remove "${p.name}" and all ${p.item_count} of its Item No. entries from inventory?\n\nThis is a soft delete — historical orders will be preserved.`,
             confirmText: 'Remove'
         });

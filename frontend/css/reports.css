@@ -212,6 +212,10 @@
 }
 
 .void-type-partial { background: var(--warning-light, #fff3cd); color: #8a6d00; }
+body.dark-mode .void-type-partial { color: var(--warning-text); }
+body.dark-mode .report-tab:hover,
+body.dark-mode .report-tab.active,
+body.dark-mode .replaces-tag { color: var(--primary-text); }
 .void-type-full    { background: var(--danger-light);           color: var(--danger); }
 
 /* "View Partial Void" popup: original order, voided items */

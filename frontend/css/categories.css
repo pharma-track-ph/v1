@@ -141,3 +141,12 @@
 
 .ir-section.ir-errors   h4, .ir-section.ir-errors   li { color: var(--danger); }
 .ir-section.ir-warnings h4, .ir-section.ir-warnings li { color: #8a6d00; }
+
+/* Dark mode: hard-coded warning text, brand-blue text and the raised category list */
+body.dark-mode .category-suggestion,
+body.dark-mode .ir-section.ir-warnings h4,
+body.dark-mode .ir-section.ir-warnings li { color: var(--warning-text); }
+body.dark-mode .category-item:has(input:checked),
+body.dark-mode .category-add-item,
+body.dark-mode .category-chip { color: var(--primary-text); }
+body.dark-mode .category-list { background: var(--light); box-shadow: 0 0 0 1px var(--gray-300), 0 8px 24px rgba(0,0,0,0.5); }

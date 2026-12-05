@@ -6,6 +6,14 @@
     --primary-dark:   #0a58ca;
     --primary-light:  #cfe2ff;
     --primary-bg:     #e8f0fe;
+    --primary-text:       #0d6efd;
+    --primary-text-hover: #0a58ca;
+    color-scheme:         light;
+    --skeleton-bg:        #e3e7ec;
+    --skeleton-shine:     #f1f4f7;
+    --skeleton-bar:       #d9dfe6;
+    --skeleton-radius:    4px;
+    --skeleton-speed:     1.4s;
     --secondary:      #6c757d;
     --success:        #198754;
     --success-light:  #d1e7dd;
@@ -28,6 +36,9 @@
     --sidebar-width:  260px;
     --sidebar-collapsed: 70px;
     --header-height:  64px;
+    /* The ONE mobile breakpoint (sidebar drawer + POS mobile layout). CSS cannot read var() inside @media, so every
+       media query uses this same literal 900px; scripts read this variable. Change all of them together. */
+    --bp-mobile:      900px;
     --border-radius:  8px;
     --border-radius-lg: 12px;
     --shadow-sm:      0 1px 3px rgba(0,0,0,0.08);
@@ -35,6 +46,17 @@
     --shadow-lg:      0 8px 32px rgba(0,0,0,0.14);
     --transition:     all 0.2s ease;
     --font-family:    'Segoe UI', system-ui, -apple-system, sans-serif;
+    /* Readable text colors for badges and placeholders (4.5:1 or better on their backgrounds) */
+    --badge-success-text: #0f5132;
+    --badge-danger-text:  #842029;
+    --badge-muted-text:   #495057;
+    --badge-info-text:    #055160;
+    --placeholder:        #6c757d;
+    --focus-ring:         #0d6efd;
+    /* Shared spacing and type scale: pages use these instead of their own numbers */
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px;  --space-4: 16px;  --space-5: 24px;
+    --text-sm: 0.875rem;
+    --tap-min: 40px;
 }
 
 /* Reset */
@@ -50,8 +72,8 @@ body {
     min-height:       100vh;
 }
 
-a { color: var(--primary); text-decoration: none; }
-a:hover { color: var(--primary-dark); }
+a { color: var(--primary-text); text-decoration: none; }
+a:hover { color: var(--primary-text-hover); }
 
 ul, ol { list-style: none; }
 
@@ -125,11 +147,11 @@ img { max-width: 100%; display: block; }
 }
 
 .nav-section-label {
-    font-size:    0.65rem;
+    font-size:    0.72rem;
     font-weight:  700;
     letter-spacing: 1.5px;
     text-transform: uppercase;
-    color:        rgba(255,255,255,0.45);
+    color:        rgba(255,255,255,0.78);
     padding:      16px 20px 6px;
 }
 
@@ -138,7 +160,7 @@ img { max-width: 100%; display: block; }
     align-items: center;
     gap:         12px;
     padding:     10px 20px;
-    color:       rgba(255,255,255,0.82);
+    color:       rgba(255,255,255,0.92);
     font-size:   0.88rem;
     font-weight: 500;
     border-radius: 0;
@@ -180,6 +202,15 @@ img { max-width: 100%; display: block; }
 
 .nav-item.role-hidden { display: none; }
 
+/* Early role filter: theme-init.js sets data-pt-role on <html> before the sidebar is drawn, so links this role cannot
+   use never flash on slow loads. main.js (applyRoleVisibility) stays the final authority. */
+html:not([data-pt-role]) .nav-item[data-roles] { visibility: hidden; }
+html[data-pt-role="cashier"] .nav-item[data-roles]:not([data-roles$="cashier"]),
+html[data-pt-role="admin"] .nav-item[data-roles]:not([data-roles^="admin"]),
+html[data-pt-role="super_admin"] .nav-item[data-roles]:not([data-roles*="super_admin"]) { display: none; }
+html[data-pt-role="cashier"] .nav-section-label:not(:has(+ ul > .nav-item[data-roles$="cashier"])),
+html[data-pt-role="admin"] .nav-section-label:not(:has(+ ul > .nav-item[data-roles^="admin"])) { display: none; }
+
 .sidebar-footer {
     padding:       16px 20px;
     border-top:    1px solid rgba(255,255,255,0.12);
@@ -219,15 +250,46 @@ img { max-width: 100%; display: block; }
     transition:     var(--transition);
 }
 
-@media (max-width: 768px) {
-    /* Matches .main-wrapper's margin-left:0 on mobile */
-    .top-header { left: 0; }
+/* Sidebar: below the breakpoint it is an overlay drawer (.open); above it, the hamburger hides it (body.sidebar-collapsed).
+   A hidden sidebar is also visibility:hidden, so keyboard focus cannot land on links that are off screen. */
+@media (max-width: 900px) {
+    .sidebar {
+        transform:  translateX(-100%);
+        visibility: hidden;
+        box-shadow: var(--shadow-lg);
+    }
+    .sidebar.open {
+        transform:  translateX(0);
+        visibility: visible;
+    }
+    .main-wrapper { margin-left: 0; }
+    .top-header   { left: 0; }
+}
+
+@media (min-width: 901px) {
+    body.sidebar-collapsed .sidebar      { transform: translateX(-100%); visibility: hidden; }
+    body.sidebar-collapsed .main-wrapper { margin-left: 0; }
+    body.sidebar-collapsed .top-header   { left: 0; }
+}
+
+/* While the saved state is applied on page load nothing slides */
+body.sidebar-no-anim .sidebar,
+body.sidebar-no-anim .main-wrapper,
+body.sidebar-no-anim .top-header { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar, .main-wrapper, .top-header { transition: none; }
 }
 
 .header-left { display: flex; align-items: center; gap: 16px; }
 
 .btn-menu-toggle {
-    display:         none;   /* shown on mobile */
+    display:         flex;   /* every width: desktop hides/shows the sidebar, mobile opens the drawer */
+    align-items:     center;
+    justify-content: center;
+    line-height:     1;
+    min-width:       36px;
+    min-height:      36px;
     background:      none;
     border:          none;
     cursor:          pointer;
@@ -238,6 +300,7 @@ img { max-width: 100%; display: block; }
 }
 
 .btn-menu-toggle:hover { background: var(--gray-100); }
+.btn-menu-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 .header-title { font-size: 1.05rem; font-weight: 600; color: var(--dark); }
 
@@ -559,9 +622,9 @@ img { max-width: 100%; display: block; }
 }
 
 .form-control.is-invalid { border-color: var(--danger); }
-.form-control::placeholder { color: var(--gray-500); }
+.form-control::placeholder { color: var(--placeholder); }
 
-select.form-control { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='[w3.org](http://www.w3.org/2000/svg)' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236c757d' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 30px; }
+select.form-control { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236c757d' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 30px; }
 
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
@@ -615,12 +678,12 @@ select.form-control { appearance: none; background-image: url("data:image/svg+xm
     white-space:   nowrap;
 }
 
-.badge-success  { background: var(--success-light); color: var(--success);        }
+.badge-success  { background: var(--success-light); color: var(--badge-success-text); }
 .badge-warning  { background: var(--warning-light); color: #92400e;               }
-.badge-danger   { background: var(--danger-light);  color: var(--danger);          }
-.badge-secondary{ background: var(--gray-200);      color: var(--secondary);       }
-.badge-primary  { background: var(--primary-light); color: var(--primary-dark);   }
-.badge-info     { background: var(--info-light);    color: #0c7e9a;               }
+.badge-danger   { background: var(--danger-light);  color: var(--badge-danger-text);  }
+.badge-secondary{ background: var(--gray-200);      color: var(--badge-muted-text);   }
+.badge-primary  { background: var(--primary-light); color: var(--primary-text-hover);   }
+.badge-info     { background: var(--info-light);    color: var(--badge-info-text);    }
 
 /* Modal */
 .modal-overlay {
@@ -647,14 +710,24 @@ select.form-control { appearance: none; background-image: url("data:image/svg+xm
     border-radius: var(--border-radius-lg);
     max-width:     600px;
     width:         100%;
-    max-height:    90vh;
-    overflow-y:    auto;
+    max-height:    calc(100vh - 32px);
+    max-height:    calc(100dvh - 32px);
+    display:       flex;            /* header and footer stay put; only the body scrolls (one scrollbar, never two) */
+    flex-direction: column;
+    overflow:      hidden;
     box-shadow:    var(--shadow-lg);
     transform:     translateY(-20px);
     transition:    var(--transition);
 }
 
 .modal-overlay.active .modal { transform: translateY(0); }
+
+/* Widths: three sizes for every dialog (small: short confirms and cash dialogs, medium: forms and lists, large: tables) */
+.modal.modal-sm { max-width: min(460px, 100%); }
+.modal.modal-md { max-width: min(540px, 100%); }
+.modal.modal-lg { max-width: min(720px, 100%); }
+.modal > .modal-header, .modal > .modal-footer { flex-shrink: 0; }
+.modal > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-height: none !important; overscroll-behavior: contain; }
 
 .modal-header {
     display:         flex;
@@ -1019,6 +1092,153 @@ body { overflow-x: hidden; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Skeleton loading placeholders (shared by every page; built by the Skeleton helper in main.js).
+   Color, corner radius and speed come from the --skeleton-* variables, so light and dark share one component. */
+.skeleton {
+    display:          block;
+    max-width:        100%;
+    background:       linear-gradient(90deg, var(--skeleton-bg) 25%, var(--skeleton-shine) 50%, var(--skeleton-bg) 75%);
+    background-size:  200% 100%;
+    border-radius:    var(--skeleton-radius);
+    animation:        skeleton-shimmer var(--skeleton-speed) ease-in-out infinite;
+}
+.skeleton-line  { height: 1em; margin: 0.3em 0; }   /* 1em + 0.6em of margin = one 1.6 line of text, so rows keep their real height */
+.skeleton-block { width: 100%; }
+@keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* In place from the first moment (so nothing shifts) but hidden until the short delay has passed */
+.skeleton-wait { visibility: hidden; }
+.skeleton-wrap { display: contents; }   /* the wrapper adds no box, so blocks stay direct children of a grid */
+
+/* A number or short text that is already on the page (stat card, summary chip, header name): the text turns invisible
+   in place so the box keeps its size, and the grey bar shows after the delay (class skeleton-on). */
+.skeleton-text { color: transparent !important; user-select: none; min-width: 3ch; border-radius: var(--skeleton-radius); }
+.skeleton-text.skeleton-on {
+    background:      linear-gradient(90deg, var(--skeleton-bg) 25%, var(--skeleton-shine) 50%, var(--skeleton-bg) 75%);
+    background-size: 200% 100%;
+    animation:       skeleton-shimmer var(--skeleton-speed) ease-in-out infinite;
+}
+/* A card that exists only because of its data (trending, restock, forecast results, POS panels): the card itself is drawn as a
+   soft box, and the darker bars for its title, labels and values sit inside it. Page frames that are always there stay real. */
+.skeleton-box {
+    background:    var(--gray-100);
+    border:        1px solid var(--gray-200);
+    border-radius: var(--border-radius-lg);
+    padding:       12px 14px;
+    box-sizing:    border-box;
+    min-width:     0;
+}
+.skeleton-box .skeleton { margin: 0; }
+.skeleton-stack { display: grid; gap: 10px; }
+.skeleton-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* POS: covers a real card (same size, same corners) until the register status is known; nothing under it can be clicked */
+.pos-skel {
+    position:       absolute;
+    inset:          0;
+    z-index:        5;
+    overflow:       hidden;
+    border-radius:  inherit;
+    padding:        14px 16px;
+    box-sizing:     border-box;
+    background:     var(--gray-100);
+    border:         1px solid var(--gray-200);
+}
+
+
+/* Outer cards: data-sk sits in the page markup, so the grey box and bars are there from the first paint (no JS needed).
+   The card turns into a soft box; its title, labels and values turn into darker bars at their real size. Skeleton.clear() removes it. */
+@keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+[data-sk] { background: var(--gray-100) !important; pointer-events: none; }
+[data-sk] .kpi-label, [data-sk] .kpi-value, [data-sk] .kpi-sub,
+[data-sk] .audit-stat-label, [data-sk] .audit-stat-value,
+[data-sk] .user-stat-label, [data-sk] .user-stat-value,
+[data-sk] > h3, [data-sk] > h4, [data-sk] .section-header h3, [data-sk] .chart-container {
+    color: transparent !important; user-select: none;
+    background: var(--skeleton-bar) !important; border-radius: var(--skeleton-radius);
+    width: fit-content; max-width: 100%;
+    animation: skeleton-pulse var(--skeleton-speed) ease-in-out infinite;
+}
+[data-sk] .kpi-label, [data-sk] .kpi-value, [data-sk] .kpi-sub,
+[data-sk] .audit-stat-label, [data-sk] .audit-stat-value,
+[data-sk] .user-stat-label, [data-sk] .user-stat-value { display: block; }
+[data-sk] .kpi-value { min-width: 55%; margin: 6px 0; }
+[data-sk] .kpi-sub { min-width: 40%; }
+[data-sk] .audit-stat-value, [data-sk] .user-stat-value { min-width: 3ch; margin-top: 4px; }
+[data-sk] > h3, [data-sk] > h4 { min-width: 38%; }
+[data-sk] .chart-container { width: 100%; border-radius: 8px; }
+[data-sk] .chart-container canvas { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { [data-sk] * { animation: none !important; } }
+
+
+/* Whole-page loading look (html.pt-loading, set before first paint on data pages, removed by Skeleton.checkReady() once the data is in).
+   Everything inside the page area is a skeleton: containers become soft boxes; text, buttons, drop-downs, search boxes,
+   badges and table headers become darker bars. The sidebar and the top header stay real. Nothing can be clicked meanwhile. */
+:is(html.pt-loading .page-content, .pt-scope-loading) { pointer-events: none; user-select: none; }
+:is(html.pt-loading .page-content, .pt-scope-loading) * { color: transparent !important; text-shadow: none !important; }
+:is(html.pt-loading .page-content, .pt-scope-loading) ::placeholder { color: transparent !important; }
+:is(html.pt-loading .page-content, .pt-scope-loading) :is(img, svg, canvas, i) { visibility: hidden; }
+:is(html.pt-loading .page-content, .pt-scope-loading) :is([class*="card"], [class*="panel"], [class*="section"]):not(.skeleton-box) {
+    background: var(--gray-100) !important; border-color: var(--gray-200) !important;
+}
+:is(html.pt-loading .page-content, .pt-scope-loading) :not(:empty):not(:has(*)):not(.skeleton):not(.sr-only):not(th):not(td):not(option):not(textarea):not(script):not(style):not(tr[data-skeleton] *),
+:is(html.pt-loading .page-content, .pt-scope-loading) :is(input, select, textarea, .form-control):not(.skeleton) {
+    background: var(--skeleton-bar) !important; border-color: transparent !important; box-shadow: none !important;
+    border-radius: var(--skeleton-radius); width: fit-content; max-width: 100%;
+    animation: skeleton-pulse var(--skeleton-speed) ease-in-out infinite;
+}
+:is(html.pt-loading .page-content, .pt-scope-loading) :is(input, select, textarea, .form-control) { width: auto; -webkit-appearance: none; appearance: none; }
+:is(html.pt-loading .page-content, .pt-scope-loading) :is(th, td):not(tr[data-skeleton] > *) {
+    background-color: transparent !important;
+    background-image: linear-gradient(var(--skeleton-bar), var(--skeleton-bar)) !important;
+    background-repeat: no-repeat !important; background-position: 12px center !important; background-size: min(60%, 140px) 12px !important;
+}
+@media (prefers-reduced-motion: reduce) { :is(html.pt-loading .page-content, .pt-scope-loading) * { animation: none !important; } }
+
+/* Header while loading: no Low Stock / Near Expiry pills ever (the bell replaces them); a round placeholder stands in for the bell,
+   and the profile picture is a grey circle until the real one (or the initial) is known */
+.header-right .header-alert-btn { display: none !important; }
+.header-right:not([data-ready])::before {
+    content: ''; width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; align-self: center;
+    background: var(--skeleton-bar); animation: skeleton-pulse var(--skeleton-speed) ease-in-out infinite;
+}
+#header-avatar:not([data-ready]) {
+    color: transparent !important; background: var(--skeleton-bar) !important; background-image: none !important;
+    animation: skeleton-pulse var(--skeleton-speed) ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .header-right:not([data-ready])::before, #header-avatar:not([data-ready]) { animation: none; } }
+
+/* POS covers are drawn as columns that mirror the real panels (header, body, a flexible gap, then the bottom group) */
+.pos-skel.ps-flex { display: flex; flex-direction: column; padding: 0; }
+.ps-sec { padding: 12px 16px; border-top: 1px solid var(--gray-200); flex-shrink: 0; }
+.ps-head { padding: 12px 16px; flex-shrink: 0; }
+.ps-grow { flex: 1 1 auto; min-height: 8px; }
+
+/* Header name and role until main.js has written them */
+#header-user-name:not([data-ready]), #header-user-role:not([data-ready]) {
+    color: transparent !important; min-width: 6ch; width: fit-content; border-radius: var(--skeleton-radius);
+    background: var(--skeleton-bg);
+}
+
+/* Reduced motion: a still grey placeholder, no shimmer */
+@media (prefers-reduced-motion: reduce) {
+    .skeleton { animation: none; background: var(--skeleton-bg); }
+    .skeleton-text.skeleton-on { animation: none; background: var(--skeleton-bg); }
+}
+
+/* Text for screen readers only (used for the one loading label per region) */
+.sr-only {
+    position:    absolute;
+    width:       1px;
+    height:      1px;
+    padding:     0;
+    margin:      -1px;
+    overflow:    hidden;
+    clip:        rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border:      0;
+}
+
 .loading-overlay {
     display:         flex;
     align-items:     center;
@@ -1174,21 +1394,6 @@ tr.row-soldout   td { background: #f4f4f5 !important; }
 
 /* Mobile */
 @media (max-width: 768px) {
-    .sidebar {
-        transform:    translateX(-100%);
-        box-shadow:   var(--shadow-lg);
-    }
-
-    .sidebar.open {
-        transform: translateX(0);
-    }
-
-    .main-wrapper {
-        margin-left: 0;
-    }
-
-    .btn-menu-toggle { display: flex; }
-
     .top-header {
         padding: 0 12px;
         gap:     8px;
@@ -1291,6 +1496,7 @@ tr.row-soldout   td { background: #f4f4f5 !important; }
         max-width:    100%;
         margin:       0;
         max-height:   100vh;
+        max-height:   100dvh;
         border-radius: 16px 16px 0 0;
         align-self:   flex-end;
     }
@@ -1818,7 +2024,7 @@ body.dark-mode {
     --gray-100:   #262a3d;
     --gray-200:   #333850;
     --gray-300:   #40465f;
-    --gray-500:   #7b8199;
+    --gray-500:   #959cb3;
     --gray-700:   #c5c9d6;
     --gray-800:   #f1f1f4;
     --success:        #4ade80;
@@ -1830,6 +2036,18 @@ body.dark-mode {
     --primary-light:  #1e3a5f;
     --primary-bg:     #1a2f4d;
     --warning-light:  #3d3420;
+    --badge-success-text: #4ade80;
+    --badge-danger-text:  #f87171;
+    --badge-muted-text:   #c5c9d6;
+    --badge-info-text:    #38bdf8;
+    --placeholder:        #9aa1b5;
+    --focus-ring:         #6ea8fe;
+    --primary-text:       #6ea8fe;
+    --primary-text-hover: #8ab8ff;
+    color-scheme:         dark;
+    --skeleton-bg:        #333850;
+    --skeleton-shine:     #40465f;
+    --skeleton-bar:       #424866;
     background-color: var(--light-blue);
 }
 
@@ -1853,3 +2071,69 @@ body.dark-mode .alert-warning { color: #fcd34d; border-color: #4d3d1a; }
 body.dark-mode .alert-danger  { color: #fca5a5; border-color: #4d2020; }
 body.dark-mode .alert-success { color: #86efac; border-color: #1a4d2e; }
 body.dark-mode .alert-info    { color: #7dd3fc; border-color: #1a3d4d; }
+
+/* Dark mode: solid buttons use dark text on the lighter dark-mode fills (white text was 1.7 to 2.8:1) */
+body.dark-mode .btn-success,
+body.dark-mode .btn-danger,
+body.dark-mode .btn-warning,
+body.dark-mode .btn-secondary { color: #0f1117; }
+body.dark-mode .btn-success:hover   { background: #86efac; }
+body.dark-mode .btn-danger:hover    { background: #fca5a5; }
+body.dark-mode .btn-secondary:hover { background: #b4bacb; }
+body.dark-mode .btn-outline { color: var(--primary-text); border-color: var(--primary-text); }
+body.dark-mode .btn-outline:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* Dark mode: raised surfaces sit above cards. A 1px ring (not a border) keeps the colored toast edge and modal severity bar intact. */
+body.dark-mode .modal,
+body.dark-mode .modal-header,
+body.dark-mode .toast,
+body.dark-mode .notif-dropdown,
+body.dark-mode .kebab-menu,
+body.dark-mode .profile-dropdown,
+body.dark-mode .search-suggest-dropdown { background: var(--light); }
+body.dark-mode .modal,
+body.dark-mode .toast,
+body.dark-mode .notif-dropdown,
+body.dark-mode .kebab-menu,
+body.dark-mode .profile-dropdown,
+body.dark-mode .search-suggest-dropdown { box-shadow: 0 0 0 1px var(--gray-300), 0 8px 24px rgba(0,0,0,0.5); }
+
+/* Dark mode: form fields sit slightly below the surface they are on, so the field edge reads clearly */
+body.dark-mode .form-control { background: var(--light-blue); }
+body.dark-mode .form-control:disabled { color: var(--gray-500); }
+
+/* Scrollbars and the page canvas follow the theme (set early by theme-init.js) */
+html.pt-dark { color-scheme: dark; }
+
+/* Dark mode: text set in the brand blue switches to the lighter text blue (brand blue is 3.55:1 on cards, 2.56:1 on the blue tint) */
+body.dark-mode .kpi-icon.blue,
+body.dark-mode .dlg-alert.info,
+body.dark-mode .dlg-tag,
+body.dark-mode .sync-issue-what,
+body.dark-mode .login-logo h1,
+body.dark-mode .fp-resend,
+body.dark-mode .password-toggle:hover { color: var(--primary-text); }
+
+/* Dark mode: the login background follows the dark theme instead of the bright blue gradient */
+body.dark-mode .login-page { background: linear-gradient(135deg, #0f1530 0%, #121c3d 60%, #17274f 100%); }
+
+/* UI/UX pass: shared accessibility and sizing rules.
+   :where() keeps these at zero specificity so any component's own ring or size still wins. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Touch screens: the controls staff tap most reach 40px high. min-height only grows a control, never shrinks it. */
+@media (pointer: coarse) {
+    :where(.btn, .btn-icon, .kebab-trigger) { min-height: var(--tap-min); }
+    :where(.btn-icon, .kebab-trigger) { min-width: var(--tap-min); }
+}
+
+/* Phones and small windows: table cells never drop below 0.875rem */
+@media (max-width: 900px) {
+    .table th, .table td { font-size: var(--text-sm); }
+}
+
+/* Shared loading and empty message inside a table or panel */
+.state-msg { text-align: center; padding: var(--space-5); color: var(--secondary); font-size: var(--text-sm); }
